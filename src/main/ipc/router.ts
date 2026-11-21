@@ -1,5 +1,5 @@
 import { ipcContract, type IpcParsedRequest, type IpcResponse, type IpcResult } from '@shared/ipc'
-import type { IpcChannel } from '@shared/ipc-channels'
+import type { AnyChannel } from '@shared/ipc-channels'
 import { AppError } from './app-error'
 import type { FrameLike } from './sender'
 
@@ -13,14 +13,14 @@ export interface IpcMainLike<E extends InvokeEventLike> {
   handle(channel: string, listener: (event: E, ...args: unknown[]) => unknown): void
 }
 
-export type IpcHandler<C extends IpcChannel, E extends InvokeEventLike> = (
+export type IpcHandler<C extends AnyChannel, E extends InvokeEventLike> = (
   payload: IpcParsedRequest<C>,
   event: E,
 ) => IpcResponse<C> | Promise<IpcResponse<C>>
 
 export interface IpcRouterOptions<E extends InvokeEventLike> {
   isTrustedSender: (frame: FrameLike | null) => boolean
-  onInternalError?: (channel: IpcChannel, error: unknown, event: E) => void
+  onInternalError?: (channel: AnyChannel, error: unknown, event: E) => void
 }
 
 /**
@@ -35,7 +35,7 @@ export function createIpcRouter<E extends InvokeEventLike>(
   options: IpcRouterOptions<E>,
 ) {
   return {
-    handle<C extends IpcChannel>(channel: C, handler: IpcHandler<C, E>): void {
+    handle<C extends AnyChannel>(channel: C, handler: IpcHandler<C, E>): void {
       const contract = ipcContract[channel]
       ipc.handle(channel, async (event, ...args): Promise<IpcResult<IpcResponse<C>>> => {
         if (!options.isTrustedSender(event.senderFrame)) {

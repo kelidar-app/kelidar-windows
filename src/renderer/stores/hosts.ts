@@ -16,6 +16,8 @@ interface HostsState {
   save: (request: HostSaveRequest) => Promise<Result<HostView>>
   remove: (id: string) => Promise<Result<undefined>>
   setFavorite: (id: string, favorite: boolean) => Promise<Result<HostView>>
+  /** The files panel's saved folders. */
+  setBookmarks: (id: string, bookmarks: string[]) => Promise<Result<HostView>>
   /** A session to the host is ready: main has recorded it, show it under Recent now. */
   markConnected: (id: string) => void
   saveGroup: (request: GroupSaveRequest) => Promise<Result<GroupView>>
@@ -50,6 +52,12 @@ export const useHostsStore = create<HostsState>()((set, get) => ({
   },
   setFavorite: async (id, favorite) => {
     const result = await api.invoke('hosts:setFavorite', { id, favorite })
+    if (!result.ok) return { ok: false, code: result.error.code }
+    set((state) => ({ hosts: state.hosts.map((host) => (host.id === id ? result.data : host)) }))
+    return { ok: true, data: result.data }
+  },
+  setBookmarks: async (id, bookmarks) => {
+    const result = await api.invoke('hosts:setBookmarks', { id, bookmarks })
     if (!result.ok) return { ok: false, code: result.error.code }
     set((state) => ({ hosts: state.hosts.map((host) => (host.id === id ? result.data : host)) }))
     return { ok: true, data: result.data }

@@ -1,10 +1,28 @@
+import {
+  activeFilesPane,
+  askDelete,
+  askNewFolder,
+  askPermissions,
+  askRename,
+  copyPath,
+  downloadSelected,
+  FILE_KEYS,
+  goUp,
+  hostOfPane,
+  refresh,
+  selectedEntries,
+  toggleBookmark,
+  uploadPicked,
+} from '@renderer/features/files/actions'
 import { FOCUS, paneIds } from '@renderer/features/terminal/layout'
 import { terminalActions } from '@renderer/features/terminal/terminal-registry'
 import { api } from '@renderer/lib/api'
 import { useGroupFormStore, useHostFormStore, useHostsStore } from '@renderer/stores/hosts'
 import { useImportStore } from '@renderer/stores/import'
 import { updateReady, useUpdatesStore } from '@renderer/stores/updates'
+import { useFilesStore } from '@renderer/stores/files'
 import { useKeychainDialogStore } from '@renderer/stores/keychain'
+import { useTransfersStore } from '@renderer/stores/transfers'
 import {
   copySavedPassword,
   useSecurityDialogStore,
@@ -19,7 +37,8 @@ import { COMMAND_KEYS, findByKey, type CommandId, type KeyCombo } from './key-co
 
 export { comboAria, comboLabel, type CommandId } from './key-combos'
 
-export type CommandSection = 'general' | 'hosts' | 'keychain' | 'security' | 'tabs' | 'terminal'
+export type CommandSection =
+  'general' | 'hosts' | 'keychain' | 'security' | 'tabs' | 'terminal' | 'files'
 
 /**
  * Every app action in one list. The keyboard handler, the command palette
@@ -30,6 +49,8 @@ export interface AppCommand {
   id: CommandId
   section: CommandSection
   combos: readonly KeyCombo[]
+  /** For actions with a key in one place only (the file list): that key, for display. */
+  hint?: string
   /** False when the action makes no sense at the moment (Close tab on Home). */
   available: () => boolean
   run: () => void
@@ -62,6 +83,50 @@ function command(
   available: () => boolean = always,
 ): AppCommand {
   return { id, section, combos: COMMAND_KEYS[id], available, run }
+}
+
+/** A file action on the files panel of the active tab; `hint` is its key in the list. */
+function fileCommand(
+  id: CommandId,
+  hint: string,
+  run: (paneId: string) => void,
+  wanted: (paneId: string) => boolean = () => true,
+): AppCommand {
+  return {
+    ...command(
+      id,
+      'files',
+      () => {
+        const paneId = activeFilesPane()
+        if (paneId !== undefined) run(paneId)
+      },
+      () => {
+        const paneId = activeFilesPane()
+        return paneId !== undefined && wanted(paneId)
+      },
+    ),
+    hint,
+  }
+}
+
+const hasSelection = (paneId: string): boolean => selectedEntries(paneId).length > 0
+
+/** Ctrl+3: opens the files panel, moves focus into it, or closes it when focus is there. */
+function toggleFiles(): void {
+  const { tabs: all, activeId, toggleFiles: toggle } = tabs()
+  const tab = all.find((item) => item.id === activeId)
+  if (tab === undefined) return
+  const inPanel = document.activeElement?.closest('[data-files-panel]') != null
+  if (tab.filesOpen === true && inPanel) {
+    toggle(tab.id, false)
+    const paneId = tab.focusedPaneId
+    window.setTimeout(() => {
+      terminalActions(paneId)?.focus()
+    }, 0)
+    return
+  }
+  toggle(tab.id, true)
+  useFilesStore.getState().requestFocus()
 }
 
 const tabs = () => useTabsStore.getState()
@@ -330,6 +395,43 @@ export const COMMANDS: readonly AppCommand[] = [
   command('zoomReset', 'terminal', () => {
     useTerminalUiStore.getState().resetZoom()
   }),
+  command('toggleFiles', 'files', toggleFiles, onTerminalTab),
+  command(
+    'showTransfers',
+    'files',
+    () => {
+      tabs().toggleFiles(undefined, true)
+      useTransfersStore.getState().setExpanded(true)
+    },
+    () => onTerminalTab() && useTransfersStore.getState().transfers.length > 0,
+  ),
+  fileCommand('filesUpload', FILE_KEYS.upload, (paneId) => {
+    void uploadPicked(paneId)
+  }),
+  fileCommand('filesDownload', FILE_KEYS.download, downloadSelected, hasSelection),
+  fileCommand('filesNewFolder', FILE_KEYS.newFolder, askNewFolder),
+  fileCommand(
+    'filesRename',
+    FILE_KEYS.rename,
+    askRename,
+    (paneId) => selectedEntries(paneId).length === 1,
+  ),
+  fileCommand('filesDelete', FILE_KEYS.remove, askDelete, hasSelection),
+  fileCommand('filesPermissions', FILE_KEYS.permissions, askPermissions, hasSelection),
+  fileCommand('filesRefresh', FILE_KEYS.refresh, refresh),
+  fileCommand('filesUp', FILE_KEYS.up, goUp),
+  fileCommand(
+    'filesBookmark',
+    FILE_KEYS.bookmark,
+    (paneId) => {
+      void toggleBookmark(paneId)
+    },
+    (paneId) => hostOfPane(paneId) !== undefined,
+  ),
+  fileCommand('filesGoTo', FILE_KEYS.goTo, () => {
+    useFilesStore.getState().requestPathEdit()
+  }),
+  fileCommand('filesCopyPath', FILE_KEYS.copyPath, copyPath),
   command(
     'fillSudo',
     'terminal',

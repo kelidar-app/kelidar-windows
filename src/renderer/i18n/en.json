@@ -17,7 +17,8 @@
     "settings": "Settings",
     "comingSoon": "{{label}} is coming in a later version",
     "withShortcut": "{{label}} ({{shortcut}})",
-    "keychain": "Keychain"
+    "keychain": "Keychain",
+    "filesHint": "Files: open a terminal tab, then press Ctrl+3 to see its server's files."
   },
   "hosts": {
     "emptyTitle": "No hosts yet",
@@ -93,7 +94,12 @@
     "hosts": "Hosts",
     "detectOs": "Show each server's system after its first connection",
     "detectOsHint": "Once per host, on its own channel, read-only. The command:",
-    "importHint": "Bring hosts from your {{path}} file and your saved PuTTY sessions."
+    "importHint": "Bring hosts from your {{path}} file and your saved PuTTY sessions.",
+    "files": "Files",
+    "notifyTransfers": "Notify me when a long transfer finishes",
+    "notifyTransfersHint": "A Windows notification for uploads and downloads that took more than 10 seconds.",
+    "filesShowHidden": "Show hidden files",
+    "filesShowHiddenHint": "Names that start with a dot, like .bashrc."
   },
   "languages": {
     "en": "English",
@@ -182,7 +188,8 @@
     "LOCAL_NOT_A_FILE": "Only files can be uploaded, not folders. Open the folder and choose the files inside it.",
     "LOCAL_WRITE_FAILED": "The file could not be saved on this computer. Check that the folder exists, the disk has free space and you may write there, then try again.",
     "TRANSFER_NOT_FOUND": "This transfer is no longer in the list.",
-    "TRANSFER_CONNECTION_CLOSED": "The transfer stopped because its connection was closed. Connect to the server again and start the transfer again."
+    "TRANSFER_CONNECTION_CLOSED": "The transfer stopped because its connection was closed. Connect to the server again and start the transfer again.",
+    "FILES_DRAG_TOO_LARGE": "Files over 64 MB can't be dragged out. Use Download instead; it shows progress and can be cancelled."
   },
   "common": {
     "save": "Save",
@@ -470,7 +477,20 @@
     "importHosts": "Import hosts from ssh config and PuTTY",
     "smartPaste": "Smart Paste: fill a host from pasted text",
     "checkUpdates": "Check for updates",
-    "installUpdate": "Restart to update"
+    "installUpdate": "Restart to update",
+    "toggleFiles": "Show or hide files (SFTP)",
+    "showTransfers": "Show transfers",
+    "filesUpload": "Upload files to this folder",
+    "filesDownload": "Download the selected files",
+    "filesNewFolder": "New folder",
+    "filesRename": "Rename the selected file",
+    "filesDelete": "Delete the selected files",
+    "filesPermissions": "Change permissions",
+    "filesRefresh": "Refresh the file list",
+    "filesUp": "Go to the parent folder",
+    "filesBookmark": "Bookmark this folder",
+    "filesGoTo": "Go to a path",
+    "filesCopyPath": "Copy the path"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -484,14 +504,16 @@
       "palette": "In the command palette",
       "keychain": "Keychain",
       "terminal": "Terminal and panes",
-      "security": "Security"
+      "security": "Security",
+      "files": "Files"
     },
     "favorite": "Add to or remove from favorites",
     "moveFocus": "Move between hosts",
     "paletteRun": "Run, or connect to the host",
     "paletteHostActions": "More actions for the host",
     "paletteBack": "Back (when the search is empty)",
-    "dragTip": "Drag a host or a group onto a group's name to move it there."
+    "dragTip": "Drag a host or a group onto a group's name to move it there.",
+    "inFileList": "In the file list"
   },
   "keychain": {
     "title": "Keychain",
@@ -758,5 +780,127 @@
     "confirmTitle": "Restart to update?",
     "confirmBody_one": "The open terminal will close. Sticky sessions keep running on the server and resume when you connect again.",
     "confirmBody_other": "The {{count}} open terminals will close. Sticky sessions keep running on the server and resume when you connect again."
+  },
+  "files": {
+    "title": "Files",
+    "titleFor": "Files on {{name}}",
+    "close": "Close the files panel",
+    "toolbar": "File actions",
+    "listLabel": "Files in {{path}}",
+    "menuLabel": "File actions",
+    "columns": {
+      "name": "Name",
+      "size": "Size",
+      "modified": "Modified",
+      "permissions": "Permissions"
+    },
+    "open": "Open",
+    "download": "Download",
+    "rename": "Rename",
+    "permissions": "Permissions",
+    "copyPath": "Copy path",
+    "copyFolderPath": "Copy this folder's path",
+    "delete": "Delete",
+    "upload": "Upload files",
+    "newFolder": "New folder",
+    "refresh": "Refresh",
+    "up": "Parent folder",
+    "more": "More",
+    "showHidden": "Show hidden files",
+    "hideHidden": "Hide hidden files",
+    "editPath": "Type a path",
+    "pathLabel": "Path on the server",
+    "resize": "Resize the files panel",
+    "empty": "This folder is empty. Drop files here to upload them.",
+    "onlyHidden": "Only hidden files are here. Choose More, then Show hidden files.",
+    "omitted_one": "{{count}} more item is not shown. Open the folder in the terminal to see everything.",
+    "omitted_other": "{{count}} more items are not shown. Open the folder in the terminal to see everything.",
+    "units": {
+      "B": "{{value}} B",
+      "KB": "{{value}} KB",
+      "MB": "{{value}} MB",
+      "GB": "{{value}} GB",
+      "TB": "{{value}} TB"
+    },
+    "perSecond": "{{size}}/s",
+    "secondsLeft_one": "{{count}} second left",
+    "secondsLeft_other": "{{count}} seconds left",
+    "minutesLeft_one": "{{count}} minute left",
+    "minutesLeft_other": "{{count}} minutes left",
+    "pathCopied": "Path copied.",
+    "dropHere": "Drop to upload to {{path}}",
+    "tryAgain": "Try again",
+    "noPane": "Open a terminal to see its files.",
+    "loading": "Reading the folder…",
+    "disconnected": "This tab is not connected. Connect again to see its files.",
+    "waiting": "Files show up once the tab is connected.",
+    "bookmarks": {
+      "title": "Bookmarks",
+      "add": "Bookmark this folder",
+      "remove": "Remove this bookmark",
+      "home": "Home folder",
+      "needsHost": "Save this host to keep bookmarks."
+    },
+    "name": "Name",
+    "nameInvalid": "Type a name without / that is not . or ..",
+    "renameTitle": "Rename {{name}}",
+    "newFolderTitle": "New folder",
+    "inFolder": "In {{path}}",
+    "create": "Create",
+    "andMore_one": "and {{count}} more",
+    "andMore_other": "and {{count}} more",
+    "deleteTitle_one": "Delete this item?",
+    "deleteTitle_other": "Delete {{count}} items?",
+    "deleteBody": "They are deleted from the server. This can't be undone.",
+    "deleteFolders": "Folders are deleted with everything in them. This can't be undone.",
+    "permissionsTitle_one": "Permissions",
+    "permissionsTitle_other": "Permissions of {{count}} items",
+    "chmod": {
+      "who": "Who",
+      "owner": "Owner",
+      "group": "Group",
+      "others": "Everyone else",
+      "read": "Read",
+      "write": "Write",
+      "execute": "Run",
+      "cell": "{{who}}: {{what}}",
+      "octal": "As a number",
+      "octalHint": "Like 644 or 755. The boxes and the number change together."
+    },
+    "overwriteTitle_one": "A file with this name is already there",
+    "overwriteTitle_other": "{{count}} files with these names are already there",
+    "overwriteBody": "Replace the files in {{path}}? Their permissions are kept.",
+    "overwriteSkip_one": "Upload only the new file",
+    "overwriteSkip_other": "Upload only the {{count}} new files",
+    "overwriteNone": "Don't upload",
+    "overwriteReplace": "Replace",
+    "transfers": {
+      "title": "Transfers",
+      "active_one": "{{count}} transfer running",
+      "active_other": "{{count}} transfers running",
+      "clear": "Clear finished",
+      "progress": "{{done}} of {{total}}",
+      "upload": "Upload",
+      "download": "Download",
+      "cancel": "Cancel {{name}}",
+      "cancelShort": "Cancel",
+      "retry": "Try {{name}} again",
+      "retryShort": "Try again",
+      "reveal": "Show {{name}} in File Explorer",
+      "revealShort": "Show in folder",
+      "states": {
+        "queued": "Waiting to start",
+        "running": "Transferring",
+        "waiting": "The connection dropped. The transfer starts again once it is back.",
+        "done": "Done",
+        "failed": "Failed",
+        "cancelled": "Cancelled"
+      }
+    },
+    "notify": {
+      "uploaded": "Upload finished",
+      "downloaded": "Download finished",
+      "failed": "Transfer failed"
+    }
   }
 }

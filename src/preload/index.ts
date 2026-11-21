@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import type {
   IpcEventPayload,
   IpcInvokeArgs,
@@ -10,7 +10,7 @@ import { isIpcChannel, type IpcChannel } from '@shared/ipc-channels'
 import { isIpcEvent, type IpcEvent } from '@shared/ipc-events'
 
 /**
- * The preload exposes exactly one object, `window.api`, with two methods.
+ * The preload exposes exactly one object, `window.api`, with three methods.
  * It only forwards known channels and events; main validates the sender and
  * the payload. Never expose ipcRenderer or any Node API to the renderer.
  */
@@ -39,6 +39,21 @@ function on<E extends IpcEvent>(
   }
 }
 
-const api: RendererApi = { invoke, on }
+/**
+ * Only the preload can read where a dropped file lives (webUtils). It sends
+ * the paths to main, which answers with a token per file; page code gets the
+ * tokens, never the paths. A File made by page code has no path and is skipped.
+ */
+async function grantDroppedFiles(
+  files: readonly File[],
+): Promise<IpcResult<IpcResponse<'files:grantDropped'>>> {
+  const paths = [...files].map((file) => webUtils.getPathForFile(file)).filter((p) => p !== '')
+  if (paths.length === 0) return { ok: true, data: [] }
+  return (await ipcRenderer.invoke('files:grantDropped', { paths })) as IpcResult<
+    IpcResponse<'files:grantDropped'>
+  >
+}
+
+const api: RendererApi = { invoke, on, grantDroppedFiles }
 
 contextBridge.exposeInMainWorld('api', api)

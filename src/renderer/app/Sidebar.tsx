@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@renderer/lib/cn'
 import { HOME_TAB, useTabsStore } from '@renderer/stores/tabs'
 import { useUiStore, type SectionId } from '@renderer/stores/ui'
+import { commandById } from './commands'
 import { SHORTCUTS } from './shortcuts'
 
 type NavKey = 'hosts' | 'keychain' | 'files' | 'tunnels' | 'snippets' | 'settings'
@@ -18,15 +19,17 @@ type NavKey = 'hosts' | 'keychain' | 'files' | 'tunnels' | 'snippets' | 'setting
 interface NavItem {
   key: NavKey
   icon: LucideIcon
-  /** Only enabled items have a section and a shortcut. */
+  /** Only enabled items have a section (or a command) and a shortcut. */
   section?: SectionId
+  /** Not a section: runs a command, like showing the files of the open tab. */
+  command?: 'toggleFiles'
   shortcut?: { label: string; aria: string }
 }
 
 const MAIN_ITEMS: readonly NavItem[] = [
   { key: 'hosts', icon: Server, section: 'hosts', shortcut: SHORTCUTS.hosts },
   { key: 'keychain', icon: KeyRound, section: 'keychain', shortcut: SHORTCUTS.keychain },
-  { key: 'files', icon: FolderOpen },
+  { key: 'files', icon: FolderOpen, command: 'toggleFiles', shortcut: SHORTCUTS.toggleFiles },
   { key: 'tunnels', icon: Cable },
   { key: 'snippets', icon: SquareCode },
 ]
@@ -42,28 +45,38 @@ function NavButton({ item }: { item: NavItem }) {
   const { t } = useTranslation()
   const current = useUiStore((state) => state.section)
   const homeActive = useTabsStore((state) => state.activeId === HOME_TAB)
+  const filesOpen = useTabsStore(
+    (state) => state.tabs.find((tab) => tab.id === state.activeId)?.filesOpen === true,
+  )
   const showSection = useUiStore((state) => state.showSection)
   const label = t(`nav.${item.key}`)
   const Icon = item.icon
   const section = item.section
-  const enabled = section !== undefined
-  const active = enabled && homeActive && current === section
+  const command = item.command
+  // Files belong to a connection: the item works on a terminal tab.
+  const enabled = section !== undefined || (command !== undefined && !homeActive)
+  const active =
+    section !== undefined ? homeActive && current === section : command !== undefined && filesOpen
   const tooltip = enabled
     ? item.shortcut === undefined
       ? label
       : t('nav.withShortcut', { label, shortcut: item.shortcut.label })
-    : t('nav.comingSoon', { label })
+    : command !== undefined
+      ? t('nav.filesHint')
+      : t('nav.comingSoon', { label })
 
   return (
     <button
       type="button"
       title={tooltip}
-      aria-current={active ? 'page' : undefined}
+      aria-current={section !== undefined && active ? 'page' : undefined}
+      aria-pressed={command === undefined ? undefined : active}
       aria-disabled={enabled ? undefined : true}
       aria-keyshortcuts={item.shortcut?.aria}
       data-nav={item.key}
       onClick={() => {
         if (section !== undefined) showSection(section)
+        else if (command !== undefined && enabled) commandById(command).run()
       }}
       className={cn(
         'flex h-9 w-full items-center gap-3 rounded-md px-3 text-start text-sm',

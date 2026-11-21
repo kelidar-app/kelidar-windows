@@ -25,6 +25,8 @@
     "src/renderer/features/hosts/connection-draft.ts",
     "src/renderer/features/hosts/drag-rules.ts",
     "src/renderer/features/terminal/layout.ts",
-    "src/renderer/stores/terminal-ui.ts"
+    "src/renderer/stores/terminal-ui.ts",
+    "src/renderer/features/files/format.ts",
+    "src/renderer/features/files/remote-paths.ts"
   ]
 }

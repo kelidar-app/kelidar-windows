@@ -158,6 +158,7 @@ export function toHostView(data: VaultData, host: HostRecord): HostView {
     ...(host.notes === undefined ? {} : { notes: host.notes }),
     links: host.links ?? [],
     ...(host.os === undefined ? {} : { os: host.os }),
+    bookmarks: host.bookmarks ?? [],
     createdAt: host.createdAt,
     updatedAt: host.updatedAt,
     ...(host.lastConnectedAt === undefined ? {} : { lastConnectedAt: host.lastConnectedAt }),
@@ -204,6 +205,7 @@ type OptionalHostField =
   | 'startupCommand'
   | 'notes'
   | 'links'
+  | 'bookmarks'
 
 /** Sets an optional field, or removes it when the value is undefined. */
 function setOptional<K extends OptionalHostField>(
@@ -439,6 +441,18 @@ export class HostService {
       const host = this.find(data, id)
       if (favorite) host.favorite = true
       else delete host.favorite
+      host.updatedAt = this.now().toISOString()
+      return toHostView(data, host)
+    })
+  }
+
+  /** The files panel's saved folders, in the user's order (duplicates dropped). */
+  async setBookmarks(id: Id, bookmarks: readonly string[]): Promise<HostView> {
+    const vault = await this.vaults.get()
+    return vault.update((data) => {
+      const host = this.find(data, id)
+      const unique = [...new Set(bookmarks)]
+      setOptional(host, 'bookmarks', unique.length === 0 ? undefined : unique)
       host.updatedAt = this.now().toISOString()
       return toHostView(data, host)
     })

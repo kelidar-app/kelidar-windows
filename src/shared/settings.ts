@@ -3,7 +3,7 @@ import { agentSourceSchema } from './keychain'
 import { AUTO_LOCK_MINUTES, CLIPBOARD_CLEAR_SECONDS } from './security'
 
 /** Bump this and add a migration in src/main/settings/migrations.ts when the shape changes. */
-export const SETTINGS_VERSION = 8
+export const SETTINGS_VERSION = 9
 
 export const LANGUAGES = ['en', 'fa'] as const
 export const languageSchema = z.enum(LANGUAGES)
@@ -43,6 +43,11 @@ export const clipboardClearSecondsSchema = z.literal(CLIPBOARD_CLEAR_SECONDS)
 
 const pixels = z.int().min(-100_000).max(100_000)
 
+/** Width of the files panel beside the terminal, in CSS pixels. */
+export const MIN_FILES_PANEL_WIDTH = 260
+export const MAX_FILES_PANEL_WIDTH = 1200
+export const filesPanelWidthSchema = z.int().min(MIN_FILES_PANEL_WIDTH).max(MAX_FILES_PANEL_WIDTH)
+
 export const windowStateSchema = z.object({
   width: z.int().min(400).max(20_000),
   height: z.int().min(300).max(20_000),
@@ -75,6 +80,11 @@ export const settingsFileSchema = z.object({
   importOffered: z.boolean(),
   /** Look for a new version on GitHub Releases when the app starts. */
   checkUpdates: z.boolean(),
+  /** The files panel lists names that start with a dot. */
+  filesShowHidden: z.boolean(),
+  filesPanelWidth: filesPanelWidthSchema,
+  /** A Windows notification when a long transfer finishes. */
+  notifyTransfers: z.boolean(),
   window: windowStateSchema.optional(),
 })
 export type SettingsFile = z.infer<typeof settingsFileSchema>
@@ -96,6 +106,9 @@ export const uiSettingsSchema = z.object({
   detectOs: z.boolean(),
   importOffered: z.boolean(),
   checkUpdates: z.boolean(),
+  filesShowHidden: z.boolean(),
+  filesPanelWidth: filesPanelWidthSchema,
+  notifyTransfers: z.boolean(),
 })
 export type UiSettings = z.infer<typeof uiSettingsSchema>
 
@@ -116,6 +129,9 @@ export const uiSettingsPatchSchema = z
     detectOs: z.boolean().optional(),
     importOffered: z.boolean().optional(),
     checkUpdates: z.boolean().optional(),
+    filesShowHidden: z.boolean().optional(),
+    filesPanelWidth: filesPanelWidthSchema.optional(),
+    notifyTransfers: z.boolean().optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, { message: 'Empty patch' })
 export type UiSettingsPatch = z.infer<typeof uiSettingsPatchSchema>
@@ -136,6 +152,9 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   detectOs: true,
   importOffered: false,
   checkUpdates: true,
+  filesShowHidden: true,
+  filesPanelWidth: 380,
+  notifyTransfers: true,
 }
 
 /** Persian when the system prefers it, otherwise English. */

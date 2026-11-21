@@ -2,7 +2,13 @@ import { access, rename as renameLocal, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { Client, SFTPWrapper, Stats } from 'ssh2'
 import type { ErrorCode } from '@shared/errors'
-import type { LocalFile, SftpListResponse, SftpStatResponse, TransferView } from '@shared/sftp'
+import {
+  MAX_DRAG_OUT_BYTES,
+  type LocalFile,
+  type SftpListResponse,
+  type SftpStatResponse,
+  type TransferView,
+} from '@shared/sftp'
 import { AppError } from '../ipc/app-error'
 import { uniqueLocalPath, windowsSafeName } from '../platform/file-names'
 import { whenReady, type SshConnection } from '../ssh/connection'
@@ -330,6 +336,40 @@ export class SftpService {
       await rm(part, { force: true }).catch(() => undefined)
       throw error
     }
+  }
+
+  /**
+   * Downloads small files into `dir` at once (not through the queue), for
+   * dragging them out to File Explorer. Resolves with their local paths.
+   */
+  async fetchForDrag(
+    owner: EventSink,
+    sessionId: string,
+    paths: readonly string[],
+    dir: string,
+  ): Promise<string[]> {
+    const connection = this.options.connectionOf(owner, sessionId)
+    const browse = new RemoteFs(await this.channel(connection, 'browse'))
+    let total = 0
+    for (const remotePath of paths) {
+      const info = await browse.stat(remotePath)
+      if (info.isDirectory()) throw new AppError('SFTP_IS_DIRECTORY')
+      total += info.size
+    }
+    if (total > MAX_DRAG_OUT_BYTES) throw new AppError('FILES_DRAG_TOO_LARGE')
+    const sftp = await this.channel(connection, 'transfer')
+    const signal = new AbortController().signal
+    const local: string[] = []
+    for (const remotePath of paths) {
+      const target = await uniqueLocalPath(
+        dir,
+        windowsSafeName(posix.basename(remotePath)),
+        (candidate) => Promise.resolve(local.includes(candidate)),
+      )
+      await downloadFile(sftp, remotePath, target, { signal, onProgress: () => undefined })
+      local.push(target)
+    }
+    return local
   }
 
   /** The window is gone: its transfers stop and its file tokens are forgotten. */

@@ -15,7 +15,7 @@ import {
   keyUpgradeRunSchema,
   keyViewSchema,
 } from './keychain'
-import type { IpcChannel } from './ipc-channels'
+import type { AnyChannel, IpcChannel } from './ipc-channels'
 import type { IpcEvent } from './ipc-events'
 import { idSchema } from './records'
 import {
@@ -48,7 +48,10 @@ import {
   type VaultStatus,
 } from './security'
 import { uiSettingsPatchSchema, uiSettingsSchema } from './settings'
+import { bookmarksSchema } from './remote-path'
 import {
+  droppedFilesSchema,
+  filesDragOutSchema,
   localFileSchema,
   sftpChmodRequestSchema,
   sftpListRequestSchema,
@@ -60,6 +63,7 @@ import {
   transferIdSchema,
   transferUploadRequestSchema,
   transferViewSchema,
+  type LocalFile,
   type TransferView,
 } from './sftp'
 import { updateStatusSchema, type UpdateStatus } from './updates'
@@ -84,6 +88,14 @@ export const ipcContract = {
   'app:getVersion': {
     request: noPayload,
     response: z.object({ version: z.string() }),
+  },
+  /** A Windows notification; the renderer writes the text in the user's language. */
+  'app:notify': {
+    request: z.strictObject({
+      title: z.string().min(1).max(120),
+      body: z.string().max(300),
+    }),
+    response: z.undefined(),
   },
   /** A link Ctrl+clicked in a terminal. Main opens http and https links only. */
   'app:openExternal': {
@@ -120,6 +132,19 @@ export const ipcContract = {
     request: noPayload,
     response: z.array(localFileSchema),
   },
+  /**
+   * Dragging files out of the panel: main downloads them to a private
+   * folder, then starts the Windows drag. Resolves when the drag ends.
+   */
+  'files:dragOut': {
+    request: filesDragOutSchema,
+    response: z.undefined(),
+  },
+  /** Preload only: files dropped on the window, as tokens. */
+  'files:grantDropped': {
+    request: droppedFilesSchema,
+    response: z.array(localFileSchema),
+  },
   'groups:list': {
     request: noPayload,
     response: z.array(groupViewSchema),
@@ -153,6 +178,11 @@ export const ipcContract = {
   /** Drag and drop: a host into a group, or out of any group (no groupId). */
   'hosts:move': {
     request: z.strictObject({ id: idSchema, groupId: idSchema.optional() }),
+    response: hostViewSchema,
+  },
+  /** The files panel's saved folders for a host, in order. */
+  'hosts:setBookmarks': {
+    request: z.strictObject({ id: idSchema, bookmarks: bookmarksSchema }),
     response: hostViewSchema,
   },
   'hosts:setFavorite': {
@@ -336,6 +366,11 @@ export const ipcContract = {
     request: noPayload,
     response: z.undefined(),
   },
+  /** Shows a finished download in File Explorer. */
+  'transfer:reveal': {
+    request: transferIdSchema,
+    response: z.undefined(),
+  },
   'update:status': {
     request: noPayload,
     response: updateStatusSchema,
@@ -381,12 +416,12 @@ export const ipcContract = {
     request: z.strictObject({ color: hexColor, symbolColor: hexColor }),
     response: z.undefined(),
   },
-} as const satisfies Record<IpcChannel, { request: z.ZodType; response: z.ZodType }>
+} as const satisfies Record<AnyChannel, { request: z.ZodType; response: z.ZodType }>
 
 export type IpcContract = typeof ipcContract
-export type IpcRequest<C extends IpcChannel> = z.input<IpcContract[C]['request']>
-export type IpcParsedRequest<C extends IpcChannel> = z.output<IpcContract[C]['request']>
-export type IpcResponse<C extends IpcChannel> = z.output<IpcContract[C]['response']>
+export type IpcRequest<C extends AnyChannel> = z.input<IpcContract[C]['request']>
+export type IpcParsedRequest<C extends AnyChannel> = z.output<IpcContract[C]['request']>
+export type IpcResponse<C extends AnyChannel> = z.output<IpcContract[C]['response']>
 
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: IpcError }
 
@@ -421,4 +456,9 @@ export interface RendererApi {
   ): Promise<IpcResult<IpcResponse<C>>>
   /** Subscribes to an event from main. Returns the unsubscribe function. */
   on<E extends IpcEvent>(event: E, listener: (payload: IpcEventPayload<E>) => void): () => void
+  /**
+   * Files dropped on the window (from a drop event's dataTransfer): main
+   * hands back a token per file to upload. Page code never sees their paths.
+   */
+  grantDroppedFiles(files: readonly File[]): Promise<IpcResult<LocalFile[]>>
 }

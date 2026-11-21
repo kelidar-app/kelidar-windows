@@ -9,6 +9,7 @@ import {
   Menu,
   nativeTheme,
   powerMonitor,
+  shell,
 } from 'electron'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { autoUpdater } from 'electron-updater'
@@ -51,6 +52,7 @@ import { PromptBroker } from './ssh/prompts'
 import { quickConnectTarget } from './ssh/quick-target'
 import { SessionManager } from './ssh/session-manager'
 import { SftpService } from './sftp/sftp-service'
+import { Staging } from './sftp/staging'
 import { DataTransfer } from './vault/data-transfer'
 import { EXPORT_EXTENSION } from './vault/export-file'
 import { runVaultSelfTest, VAULT_SELF_TEST_FLAG } from './vault/self-test'
@@ -236,6 +238,12 @@ async function start(): Promise<void> {
     sftp.dropAllFor(sink)
     sessions.closeAllFor(sink)
   })
+  // Files fetched for drag and drop: a private folder in the user's temp folder.
+  const staging = new Staging(path.join(app.getPath('temp'), `${APP.protocolHost}-staging`))
+  void staging.removeAll()
+  setInterval(() => {
+    void staging.sweep()
+  }, 60_000).unref()
   app.on('before-quit', () => {
     autoLock.stop()
     void secretClipboard.clear()
@@ -252,7 +260,7 @@ async function start(): Promise<void> {
   app.on('will-quit', (event) => {
     if (flushed) return
     event.preventDefault()
-    void Promise.allSettled([settings.flush(), vaults.flush()]).finally(() => {
+    void Promise.allSettled([settings.flush(), vaults.flush(), staging.removeAll()]).finally(() => {
       flushed = true
       app.quit()
     })
@@ -427,6 +435,16 @@ async function start(): Promise<void> {
         : dialog.showOpenDialog(owner, options))
       const folder = result.filePaths[0]
       return result.canceled || folder === undefined ? null : { kind: 'folder', path: folder }
+    },
+    stagingDir: () => staging.create(),
+    startDrag: async (event, files) => {
+      const first = files[0]
+      if (first === undefined || event.sender.isDestroyed()) return
+      const icon = await app.getFileIcon(first, { size: 'normal' })
+      event.sender.startDrag({ file: first, files, icon })
+    },
+    reveal: (localPath) => {
+      shell.showItemInFolder(localPath)
     },
   })
 

@@ -27,6 +27,7 @@ function host(fields: Partial<HostView> & { name: string }): HostView {
     ownJump: { type: 'inherit' },
     stickySession: false,
     links: [],
+    bookmarks: [],
     signIn: { method: 'ask' },
     createdAt: NOW,
     updatedAt: NOW,

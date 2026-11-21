@@ -39,6 +39,16 @@ export const SETTINGS_MIGRATIONS: readonly SettingsMigration[] = [
     migrate: (v6) => ({ ...v6, version: 7, detectOs: true, importOffered: false }),
   },
   { from: 7, migrate: (v7) => ({ ...v7, version: 8, checkUpdates: true }) },
+  {
+    from: 8,
+    migrate: (v8) => ({
+      ...v8,
+      version: 9,
+      filesShowHidden: true,
+      filesPanelWidth: 380,
+      notifyTransfers: true,
+    }),
+  },
 ]
 
 export type MigrationResult =

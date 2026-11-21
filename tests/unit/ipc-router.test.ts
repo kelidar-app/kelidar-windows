@@ -74,6 +74,9 @@ describe('IPC router', () => {
       detectOs: true,
       importOffered: false,
       checkUpdates: true,
+      filesShowHidden: true,
+      filesPanelWidth: 380,
+      notifyTransfers: true,
     }))
     const versionHandler = vi.fn(() => ({ version: '1.2.3' }))
     router.handle('settings:update', handler)
@@ -111,6 +114,9 @@ describe('IPC router', () => {
       detectOs: true,
       importOffered: false,
       checkUpdates: true,
+      filesShowHidden: true,
+      filesPanelWidth: 380,
+      notifyTransfers: true,
     }))
     router.handle('settings:update', handler)
     await call('settings:update', trusted, { theme: 'dark' })
@@ -136,6 +142,9 @@ describe('IPC router', () => {
         detectOs: true,
         importOffered: false,
         checkUpdates: true,
+        filesShowHidden: true,
+        filesPanelWidth: 380,
+        notifyTransfers: true,
         window: { width: 1 },
       }
       return withExtra
@@ -158,6 +167,9 @@ describe('IPC router', () => {
         detectOs: true,
         importOffered: false,
         checkUpdates: true,
+        filesShowHidden: true,
+        filesPanelWidth: 380,
+        notifyTransfers: true,
       },
     })
   })

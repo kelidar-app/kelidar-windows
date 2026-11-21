@@ -22,6 +22,9 @@ const TERMINAL = {
   detectOs: true,
   importOffered: false,
   checkUpdates: true,
+  filesShowHidden: true,
+  filesPanelWidth: 380,
+  notifyTransfers: true,
 }
 
 describe('migrateSettings', () => {

@@ -25,6 +25,7 @@ import {
 } from '@renderer/features/terminal/layout'
 import { api } from '@renderer/lib/api'
 import { forgetSession, startSessionEvents } from '@renderer/lib/session-events'
+import { useFilesStore } from './files'
 import { useHostsStore } from './hosts'
 
 export const HOME_TAB = 'home'
@@ -61,6 +62,8 @@ export interface TerminalTab {
   customTitle?: string
   layout: Layout
   focusedPaneId: string
+  /** The files panel beside the terminal is open. */
+  filesOpen?: boolean
 }
 
 /** The size a terminal starts with before it is measured. */
@@ -101,6 +104,8 @@ interface TabsState {
   /** Closes the tab and every pane in it. */
   close: (tabId: string) => void
   rename: (tabId: string, title: string) => void
+  /** Shows or hides the files panel of a tab (the active one when omitted). */
+  toggleFiles: (tabId?: string, open?: boolean) => void
   /** The tab whose title is being edited. */
   renamingId: string | null
   startRename: (tabId?: string) => void
@@ -188,6 +193,12 @@ export const useTabsStore = create<TabsState>()((set, get) => {
   const endSession = (pane: Pane): void => {
     void api.invoke('session:close', { sessionId: pane.sessionId })
     forgetSession(pane.sessionId)
+  }
+
+  /** The pane is gone for good (not just a new session in it). */
+  const dropPane = (pane: Pane): void => {
+    endSession(pane)
+    useFilesStore.getState().forget(pane.id)
   }
 
   const openTab = async (source: TabSource): Promise<boolean> => {
@@ -332,7 +343,7 @@ export const useTabsStore = create<TabsState>()((set, get) => {
         get().close(tab.id)
         return
       }
-      endSession(pane)
+      dropPane(pane)
       const order = paneIds(tab.layout)
       const index = order.indexOf(paneId)
       const remaining = paneIds(layout)
@@ -426,7 +437,7 @@ export const useTabsStore = create<TabsState>()((set, get) => {
       const closing = paneIds(tab.layout)
       for (const id of closing) {
         const pane = panes[id]
-        if (pane !== undefined) endSession(pane)
+        if (pane !== undefined) dropPane(pane)
       }
       const remaining = tabs.filter((item) => item.id !== tabId)
       // Closing the active tab moves to its neighbour, like a browser.
@@ -451,6 +462,12 @@ export const useTabsStore = create<TabsState>()((set, get) => {
         else next.customTitle = clean
         return next
       })
+    },
+
+    toggleFiles: (tabId, open) => {
+      const id = tabId ?? get().activeId
+      if (id === HOME_TAB) return
+      updateTab(id, (tab) => ({ ...tab, filesOpen: open ?? tab.filesOpen !== true }))
     },
 
     startRename: (tabId) => {

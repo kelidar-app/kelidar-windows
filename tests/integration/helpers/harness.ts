@@ -28,6 +28,7 @@ import { OS_RELEASE_COMMAND } from '../../../src/shared/host-extras'
 import { registerSessionHandlers } from '../../../src/main/ipc/session-handlers'
 import { registerSftpHandlers } from '../../../src/main/ipc/sftp-handlers'
 import { SftpService, type DownloadTarget } from '../../../src/main/sftp/sftp-service'
+import { Staging } from '../../../src/main/sftp/staging'
 import type { TransferView } from '../../../src/shared/sftp'
 import { SecretClipboard } from '../../../src/main/security/secret-clipboard'
 import { DataTransfer } from '../../../src/main/vault/data-transfer'
@@ -230,6 +231,10 @@ export async function createHarness(
     suggestedName?: string | undefined
   } = { uploadFiles: null, downloadTarget: null }
   const finishedTransfers: TransferView[] = []
+  const staging = new Staging(path.join(dir, 'staging'))
+  /** Files handed to "startDrag", and paths shown in Explorer. */
+  const drags: string[][] = []
+  const revealed: string[] = []
   const sftp = new SftpService({
     connectionOf: (owner, sessionId) => sessions.connection(owner, sessionId),
     onTransferFinished: (_owner, view) => {
@@ -243,6 +248,14 @@ export async function createHarness(
     chooseDownloadTarget: (_event, suggestedName) => {
       fileDialogs.suggestedName = suggestedName
       return Promise.resolve(fileDialogs.downloadTarget)
+    },
+    stagingDir: () => staging.create(),
+    startDrag: (_event, files) => {
+      drags.push(files)
+      return Promise.resolve()
+    },
+    reveal: (localPath) => {
+      revealed.push(localPath)
     },
   })
 
@@ -340,6 +353,8 @@ export async function createHarness(
     dialogs,
     fileDialogs,
     finishedTransfers,
+    drags,
+    revealed,
     sftp,
     invoke,
     call,

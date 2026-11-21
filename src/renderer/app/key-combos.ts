@@ -126,6 +126,19 @@ export const COMMAND_IDS = [
   'smartPaste',
   'checkUpdates',
   'installUpdate',
+  'toggleFiles',
+  'showTransfers',
+  'filesUpload',
+  'filesDownload',
+  'filesNewFolder',
+  'filesRename',
+  'filesDelete',
+  'filesPermissions',
+  'filesRefresh',
+  'filesUp',
+  'filesBookmark',
+  'filesGoTo',
+  'filesCopyPath',
 ] as const
 export type CommandId = (typeof COMMAND_IDS)[number]
 
@@ -187,4 +200,19 @@ export const COMMAND_KEYS: Record<CommandId, readonly KeyCombo[]> = {
   smartPaste: [{ code: 'KeyB', shift: true }],
   checkUpdates: [{ code: 'KeyY', shift: true }],
   installUpdate: [{ code: 'KeyQ', shift: true }],
+  // Ctrl+1 Hosts, Ctrl+2 Keychain, Ctrl+3 the files of this tab.
+  toggleFiles: [{ code: 'Digit3' }],
+  showTransfers: [{ code: 'Digit3', shift: true }],
+  // File actions use keys in the file list (FILE_KEYS), shown as hints.
+  filesUpload: [],
+  filesDownload: [],
+  filesNewFolder: [],
+  filesRename: [],
+  filesDelete: [],
+  filesPermissions: [],
+  filesRefresh: [],
+  filesUp: [],
+  filesBookmark: [],
+  filesGoTo: [],
+  filesCopyPath: [],
 }

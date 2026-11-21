@@ -1,5 +1,6 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FilesPanel } from '@renderer/features/files/FilesPanel'
 import { cn } from '@renderer/lib/cn'
 import { tabTitle, useTabsStore, type TerminalTab } from '@renderer/stores/tabs'
 import {
@@ -96,6 +97,7 @@ export function Workspace() {
           ))}
         {active !== undefined && <TabDropTarget tab={active} />}
       </div>
+      {active?.filesOpen === true && <FilesPanel key={active.id} tab={active} />}
     </section>
   )
 }

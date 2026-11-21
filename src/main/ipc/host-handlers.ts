@@ -32,6 +32,7 @@ export function registerHostHandlers<E extends InvokeEventLike>(
     return undefined
   })
   router.handle('hosts:setFavorite', ({ id, favorite }) => deps.hosts.setFavorite(id, favorite))
+  router.handle('hosts:setBookmarks', ({ id, bookmarks }) => deps.hosts.setBookmarks(id, bookmarks))
   router.handle('hosts:move', ({ id, groupId }) => deps.hosts.move(id, groupId))
   router.handle('groups:move', ({ id, parentId }) => deps.groups.move(id, parentId))
   router.handle('groups:list', () => deps.groups.list())

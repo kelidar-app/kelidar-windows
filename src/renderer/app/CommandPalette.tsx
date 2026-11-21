@@ -269,7 +269,11 @@ function RootPage({
               >
                 <Zap aria-hidden className="size-4 shrink-0" />
                 <span className="truncate">{label}</span>
-                {combo !== undefined && <Shortcut>{comboLabel(combo)}</Shortcut>}
+                {combo !== undefined ? (
+                  <Shortcut>{comboLabel(combo)}</Shortcut>
+                ) : (
+                  command.hint !== undefined && <Shortcut>{command.hint}</Shortcut>
+                )}
               </Command.Item>
             )
           },

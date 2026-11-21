@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { ERROR_CODES } from './errors'
 import { idSchema } from './records'
+import { remotePathSchema } from './remote-path'
+
+export { MAX_REMOTE_PATH, remoteNameSchema, remotePathSchema } from './remote-path'
 
 /**
  * Files on a server (SFTP) and the transfer queue. Remote paths are POSIX
@@ -8,30 +11,15 @@ import { idSchema } from './records'
  * them with its own dialogs, or hands out a token for a file the user chose.
  */
 
-export const MAX_REMOTE_PATH = 4096
 /** One listing sends at most this many entries; the rest are counted. */
 export const MAX_LIST_ENTRIES = 20_000
 /** A recursive delete stops before touching more than this many items. */
 export const MAX_DELETE_ITEMS = 50_000
 /** Files in one upload or download request. */
 export const MAX_FILES_PER_REQUEST = 500
-
-/** An absolute path on the server: starts with /, no NUL byte. */
-export const remotePathSchema = z
-  .string()
-  .min(1)
-  .max(MAX_REMOTE_PATH)
-  .refine((value) => value.startsWith('/') && !value.includes('\0'), 'not an absolute path')
-
-/** One name inside a folder: no slash, not . or .. */
-export const remoteNameSchema = z
-  .string()
-  .min(1)
-  .max(255)
-  .refine(
-    (value) => !value.includes('/') && !value.includes('\0') && value !== '.' && value !== '..',
-    'not a file name',
-  )
+/** Dragging files out of the panel downloads them first; at most this much. */
+export const MAX_DRAG_OUT_BYTES = 64 * 1024 * 1024
+export const MAX_DRAG_OUT_FILES = 20
 
 export const ENTRY_KINDS = ['file', 'directory', 'symlink', 'other'] as const
 export const entryKindSchema = z.enum(ENTRY_KINDS)
@@ -153,3 +141,13 @@ export const transferDownloadRequestSchema = z.strictObject({
 })
 
 export const transferIdSchema = z.strictObject({ id: idSchema })
+
+export const filesDragOutSchema = z.strictObject({
+  sessionId: idSchema,
+  paths: z.array(remotePathSchema).min(1).max(MAX_DRAG_OUT_FILES),
+})
+
+/** Paths of files dropped on the window, from the preload (never from page code). */
+export const droppedFilesSchema = z.strictObject({
+  paths: z.array(z.string().min(1).max(32_767)).min(1).max(MAX_FILES_PER_REQUEST),
+})

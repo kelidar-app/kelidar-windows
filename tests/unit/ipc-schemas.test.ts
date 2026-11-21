@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { ERROR_CODES, isErrorCode } from '../../src/shared/errors'
 import { ipcContract } from '../../src/shared/ipc'
-import { IPC_CHANNELS, isIpcChannel } from '../../src/shared/ipc-channels'
+import { IPC_CHANNELS, isIpcChannel, PRELOAD_CHANNELS } from '../../src/shared/ipc-channels'
 
 describe('IPC contract', () => {
   it('describes exactly the listed channels', () => {
-    expect(Object.keys(ipcContract).sort()).toEqual([...IPC_CHANNELS].sort())
+    expect(Object.keys(ipcContract).sort()).toEqual([...IPC_CHANNELS, ...PRELOAD_CHANNELS].sort())
+  })
+
+  it('keeps the preload channels away from page code', () => {
+    for (const channel of PRELOAD_CHANNELS) expect(isIpcChannel(channel)).toBe(false)
   })
 
   it('recognises only known channels', () => {

@@ -3,6 +3,7 @@ import { ChoiceGroup, type Choice } from '@renderer/components/ui/choice-group'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { SecuritySettings } from '@renderer/features/security/SecuritySettings'
 import { AboutSettings } from './AboutSettings'
+import { FilesSettings } from './FilesSettings'
 import { HostSettings } from './HostSettings'
 import { TerminalSettings } from './TerminalSettings'
 import { TerminalThemePicker } from './TerminalThemePicker'
@@ -60,6 +61,7 @@ export function SettingsView() {
       </div>
       <TerminalSettings />
       <HostSettings />
+      <FilesSettings />
       <SecuritySettings />
       <AboutSettings />
     </section>

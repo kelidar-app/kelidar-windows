@@ -38,6 +38,7 @@ export const SHORTCUTS = {
   zoomIn: shortcutOf('zoomIn'),
   zoomOut: shortcutOf('zoomOut'),
   zoomReset: shortcutOf('zoomReset'),
+  toggleFiles: shortcutOf('toggleFiles'),
 } as const
 
 /**

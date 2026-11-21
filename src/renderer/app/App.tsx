@@ -1,4 +1,6 @@
 import { useEffect } from 'react'
+import { FileDialogs } from '@renderer/features/files/FileDialogs'
+import { startTransferEvents } from '@renderer/features/files/transfer-events'
 import { GroupFormDialog } from '@renderer/features/hosts/GroupForm'
 import { HostFormDialog } from '@renderer/features/hosts/HostForm'
 import { HostsView } from '@renderer/features/hosts/HostsView'
@@ -40,7 +42,9 @@ export function App() {
     const stopVault = subscribeToVault()
     const stopHostOs = subscribeToHostOs()
     const stopUpdates = subscribeToUpdates()
+    const stopTransfers = startTransferEvents()
     return () => {
+      stopTransfers()
       stopUpdates()
       stopPrompts()
       stopVault()
@@ -100,6 +104,7 @@ function AppShell({
           <RestartDialog />
           <PromptDialogs />
           <PasteGuardDialog />
+          <FileDialogs />
           <CommandPalette />
           <ShortcutsDialog />
           <Notice />

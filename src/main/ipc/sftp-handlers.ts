@@ -12,6 +12,12 @@ export interface SftpHandlerDeps<E extends InvokeEventLike> {
     event: E,
     suggestedName: string | undefined,
   ) => Promise<DownloadTarget | null>
+  /** A new private folder for files dragged out of the panel. */
+  stagingDir: () => Promise<string>
+  /** Starts the Windows drag of local files from the sender's window. */
+  startDrag: (event: E, files: string[]) => Promise<void>
+  /** Shows a file in File Explorer. */
+  reveal: (localPath: string) => void
 }
 
 /** No Electron imports here, so integration tests can drive the real handlers. */
@@ -53,6 +59,25 @@ export function registerSftpHandlers<E extends InvokeEventLike>(
     const paths = await deps.chooseUploadFiles(event)
     if (paths === null || paths.length === 0) return []
     return sftp.grantLocal(deps.ownerOf(event), paths)
+  })
+
+  router.handle('files:grantDropped', ({ paths }, event) =>
+    sftp.grantLocal(deps.ownerOf(event), paths),
+  )
+
+  router.handle('files:dragOut', async ({ sessionId, paths }, event) => {
+    const dir = await deps.stagingDir()
+    const files = await sftp.fetchForDrag(deps.ownerOf(event), sessionId, paths, dir)
+    await deps.startDrag(event, files)
+    return undefined
+  })
+
+  router.handle('transfer:reveal', ({ id }, event) => {
+    const view = sftp.queue.get(deps.ownerOf(event), id)
+    if (view.direction === 'download' && view.state === 'done' && view.localPath !== undefined) {
+      deps.reveal(view.localPath)
+    }
+    return undefined
   })
 
   router.handle('transfer:upload', (request, event) => sftp.upload(deps.ownerOf(event), request))

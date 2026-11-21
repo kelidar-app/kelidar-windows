@@ -578,6 +578,103 @@ describe('transfers', () => {
   })
 })
 
+describe('files panel support', () => {
+  it('keeps bookmarks per host, in order, and refuses relative paths', async () => {
+    const { h } = await connect()
+    const [host] = await h.call<HostView[]>('hosts:list')
+    const id = host?.id ?? ''
+    const saved = await h.call<HostView>('hosts:setBookmarks', {
+      id,
+      bookmarks: ['/var/log', '/etc/nginx', '/var/log'],
+    })
+    expect(saved.bookmarks).toEqual(['/var/log', '/etc/nginx'])
+    expect((await h.call<HostView[]>('hosts:list'))[0]?.bookmarks).toEqual([
+      '/var/log',
+      '/etc/nginx',
+    ])
+    expect(await h.invoke('hosts:setBookmarks', { id, bookmarks: ['var/log'] })).toEqual({
+      ok: false,
+      error: { code: 'IPC_INVALID_PAYLOAD' },
+    })
+    // Saving the host form keeps them.
+    await h.call('hosts:save', {
+      id,
+      name: 'renamed',
+      address: '127.0.0.1',
+      port: host?.port,
+      username: 'tester',
+      auth: { type: 'password' },
+    })
+    expect((await h.call<HostView[]>('hosts:list'))[0]?.bookmarks).toEqual([
+      '/var/log',
+      '/etc/nginx',
+    ])
+    await h.call('hosts:setBookmarks', { id, bookmarks: [] })
+    expect((await h.call<HostView[]>('hosts:list'))[0]?.bookmarks).toEqual([])
+  })
+
+  it('turns dropped files into tokens and uploads them', async () => {
+    const { h, home, pc, sessionId } = await connect()
+    const local = path.join(pc, 'dropped.txt')
+    await writeFile(local, 'dropped')
+    const [file] = await h.call<LocalFile[]>('files:grantDropped', { paths: [local] })
+    expect(file).toMatchObject({ name: 'dropped.txt', size: 7 })
+    const [view] = await h.call<TransferView[]>('transfer:upload', {
+      sessionId,
+      remoteDir: '/home/tester',
+      files: [file?.token],
+      overwrite: false,
+    })
+    expect(await finished(h, view?.id ?? '')).toMatchObject({ state: 'done' })
+    expect(await readFile(path.join(home, 'dropped.txt'), 'utf8')).toBe('dropped')
+    expect(await h.invoke('files:grantDropped', { paths: [path.join(pc, 'missing')] })).toEqual({
+      ok: false,
+      error: { code: 'LOCAL_FILE_UNREADABLE' },
+    })
+  })
+
+  it('fetches files into a private folder before dragging them out', async () => {
+    const { h, home, sessionId } = await connect()
+    await writeFile(path.join(home, 'a.txt'), 'alpha')
+    await writeFile(path.join(home, 'b:c.txt'), 'beta')
+    await mkdir(path.join(home, 'dir'))
+    await h.call('files:dragOut', {
+      sessionId,
+      paths: ['/home/tester/a.txt', '/home/tester/b:c.txt'],
+    })
+    const [dragged] = h.drags
+    expect(dragged?.map((file) => path.basename(file))).toEqual(['a.txt', 'b_c.txt'])
+    expect(await readFile(dragged?.[0] ?? '', 'utf8')).toBe('alpha')
+    expect(path.relative(path.join(h.dir, 'staging'), dragged?.[0] ?? '').startsWith('..')).toBe(
+      false,
+    )
+    expect(await h.invoke('files:dragOut', { sessionId, paths: ['/home/tester/dir'] })).toEqual({
+      ok: false,
+      error: { code: 'SFTP_IS_DIRECTORY' },
+    })
+    const big = await open(path.join(home, 'big.bin'), 'w')
+    await big.truncate(65 * 1024 * 1024)
+    await big.close()
+    expect(await h.invoke('files:dragOut', { sessionId, paths: ['/home/tester/big.bin'] })).toEqual(
+      { ok: false, error: { code: 'FILES_DRAG_TOO_LARGE' } },
+    )
+    expect(h.drags).toHaveLength(1)
+  })
+
+  it('shows only finished downloads in File Explorer', async () => {
+    const { h, home, pc, sessionId } = await connect()
+    await writeFile(path.join(home, 'r.txt'), 'r')
+    h.fileDialogs.downloadTarget = { kind: 'file', path: path.join(pc, 'r.txt') }
+    const [view] = await h.call<TransferView[]>('transfer:download', {
+      sessionId,
+      paths: ['/home/tester/r.txt'],
+    })
+    await finished(h, view?.id ?? '')
+    await h.call('transfer:reveal', { id: view?.id })
+    expect(h.revealed).toEqual([path.join(pc, 'r.txt')])
+  })
+})
+
 /** Run with KELIDAR_LARGE_TRANSFER=1 (takes about a minute and 2 GB of disk). */
 describe.skipIf(process.env['KELIDAR_LARGE_TRANSFER'] !== '1')('1 GB round trip', () => {
   const streamHash = (file: string) =>

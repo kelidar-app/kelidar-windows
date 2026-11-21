@@ -5,6 +5,7 @@
 export const IPC_CHANNELS = [
   'agent:status',
   'app:getVersion',
+  'app:notify',
   'app:openExternal',
   'clipboard:readText',
   'clipboard:writeText',
@@ -12,6 +13,7 @@ export const IPC_CHANNELS = [
   'data:importPick',
   'data:import',
   'files:pickUpload',
+  'files:dragOut',
   'groups:list',
   'groups:save',
   'groups:delete',
@@ -20,6 +22,7 @@ export const IPC_CHANNELS = [
   'hosts:save',
   'hosts:delete',
   'hosts:setFavorite',
+  'hosts:setBookmarks',
   'hosts:move',
   'hosts:pickKeyFile',
   'hosts:upgradePrepare',
@@ -59,6 +62,7 @@ export const IPC_CHANNELS = [
   'transfer:cancel',
   'transfer:retry',
   'transfer:clear',
+  'transfer:reveal',
   'update:status',
   'update:check',
   'update:install',
@@ -73,6 +77,18 @@ export const IPC_CHANNELS = [
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number]
 
+/**
+ * Channels only the preload calls, never page code: window.api.invoke
+ * refuses them. 'files:grantDropped' takes the paths of files the user
+ * dropped on the window, which only the preload can read (webUtils).
+ */
+export const PRELOAD_CHANNELS = ['files:grantDropped'] as const
+export type PreloadChannel = (typeof PRELOAD_CHANNELS)[number]
+
+/** Every channel main handles. */
+export type AnyChannel = IpcChannel | PreloadChannel
+
+/** A channel page code may invoke (the preload's own channels are not). */
 export function isIpcChannel(value: unknown): value is IpcChannel {
   return typeof value === 'string' && (IPC_CHANNELS as readonly string[]).includes(value)
 }

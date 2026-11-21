@@ -12,6 +12,7 @@ const SECTIONS: readonly CommandSection[] = [
   'security',
   'tabs',
   'terminal',
+  'files',
 ]
 
 function Keys({ keys }: { keys: readonly string[] }) {
@@ -76,8 +77,18 @@ export function ShortcutsDialog() {
                   <Row
                     key={command.id}
                     label={t(`commands.${command.id}`)}
-                    keys={command.combos.map(comboLabel)}
-                    {...(outside ? { note: t('shortcuts.outsideTerminal') } : {})}
+                    keys={
+                      command.combos.length > 0
+                        ? command.combos.map(comboLabel)
+                        : command.hint === undefined
+                          ? []
+                          : [command.hint]
+                    }
+                    {...(outside
+                      ? { note: t('shortcuts.outsideTerminal') }
+                      : command.hint !== undefined
+                        ? { note: t('shortcuts.inFileList') }
+                        : {})}
                   />
                 )
               })}

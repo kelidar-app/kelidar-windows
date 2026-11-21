@@ -1,4 +1,11 @@
-import { app, BrowserWindow, clipboard, shell, type IpcMainInvokeEvent } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  Notification,
+  shell,
+  type IpcMainInvokeEvent,
+} from 'electron'
 import { TITLE_BAR_HEIGHT } from '@shared/app'
 import type { Theme } from '@shared/settings'
 import { isSafeExternalUrl } from '../security/external-url'
@@ -22,6 +29,21 @@ export function registerIpcHandlers(
   router.handle('app:openExternal', async ({ url }) => {
     if (!isSafeExternalUrl(url)) throw new AppError('LINK_REFUSED')
     await shell.openExternal(url)
+    return undefined
+  })
+
+  // A click on the notification brings the window that asked for it to the front.
+  router.handle('app:notify', ({ title, body }, event) => {
+    if (!Notification.isSupported()) return undefined
+    const notification = new Notification({ title, body, silent: false })
+    notification.on('click', () => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      if (win === null || win.isDestroyed()) return
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
+    })
+    notification.show()
     return undefined
   })
 

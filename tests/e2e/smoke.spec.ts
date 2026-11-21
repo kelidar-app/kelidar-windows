@@ -37,7 +37,7 @@ test('Phase 0 smoke: secure shell, typed IPC, and Persian mirrors the layout', a
     expect(await page.evaluate(() => 'require' in window || 'process' in window)).toBe(false)
     expect(
       await page.evaluate(() => Object.keys((window as unknown as { api: RendererApi }).api)),
-    ).toEqual(['invoke', 'on'])
+    ).toEqual(['invoke', 'on', 'grantDroppedFiles'])
 
     // Typed IPC round trip, and the preload/main refusals.
     expect(await api(page).invoke('app:getVersion')).toEqual({
@@ -52,6 +52,18 @@ test('Phase 0 smoke: secure shell, typed IPC, and Persian mirrors the layout', a
       ok: false,
       error: { code: 'IPC_INVALID_PAYLOAD' },
     })
+    // Only the preload may hand main the paths of dropped files.
+    expect(await api(page).invoke('files:grantDropped', { paths: ['C:/Windows/win.ini'] })).toEqual(
+      { ok: false, error: { code: 'IPC_FORBIDDEN' } },
+    )
+    // A File made by page code has no path: nothing is granted.
+    expect(
+      await page.evaluate(() =>
+        (window as unknown as { api: RendererApi }).api.grantDroppedFiles([
+          new File(['x'], 'made-up.txt'),
+        ]),
+      ),
+    ).toEqual({ ok: true, data: [] })
 
     // Shell: sidebar with only Hosts and Settings enabled, empty state with Quick Connect.
     const nav = page.getByRole('navigation')

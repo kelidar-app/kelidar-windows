@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { hostLinksSchema, hostOsSchema, notesSchema } from './host-extras'
+import { bookmarksSchema } from './remote-path'
 
 /**
  * The stored data model (docs/ARCHITECTURE.md, "مدل داده"). Every record has
@@ -144,6 +145,8 @@ export const hostRecordSchema = baseRecordSchema.extend({
   links: hostLinksSchema.optional(),
   /** Read from /etc/os-release after the first connection. */
   os: hostOsSchema.optional(),
+  /** Folders saved in the files panel. */
+  bookmarks: bookmarksSchema.optional(),
 })
 
 /** A user name and sign-in shared by many hosts; changing it changes them all. */

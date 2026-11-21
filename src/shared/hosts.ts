@@ -69,6 +69,8 @@ export const hostViewSchema = z.object({
   notes: z.string().optional(),
   links: hostLinksSchema,
   os: hostOsSchema.optional(),
+  /** Folders saved in the files panel. */
+  bookmarks: z.array(z.string()),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
   lastConnectedAt: timestampSchema.optional(),

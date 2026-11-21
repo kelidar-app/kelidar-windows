@@ -87,6 +87,7 @@ export const ERROR_CODES = [
   'LOCAL_WRITE_FAILED',
   'TRANSFER_NOT_FOUND',
   'TRANSFER_CONNECTION_CLOSED',
+  'FILES_DRAG_TOO_LARGE',
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
