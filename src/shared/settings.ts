@@ -3,7 +3,7 @@ import { agentSourceSchema } from './keychain'
 import { AUTO_LOCK_MINUTES, CLIPBOARD_CLEAR_SECONDS } from './security'
 
 /** Bump this and add a migration in src/main/settings/migrations.ts when the shape changes. */
-export const SETTINGS_VERSION = 9
+export const SETTINGS_VERSION = 10
 
 export const LANGUAGES = ['en', 'fa'] as const
 export const languageSchema = z.enum(LANGUAGES)
@@ -85,6 +85,8 @@ export const settingsFileSchema = z.object({
   filesPanelWidth: filesPanelWidthSchema,
   /** A Windows notification when a long transfer finishes. */
   notifyTransfers: z.boolean(),
+  /** The files panel goes where the terminal's shell goes (with folder tracking set up). */
+  filesFollowTerminal: z.boolean(),
   window: windowStateSchema.optional(),
 })
 export type SettingsFile = z.infer<typeof settingsFileSchema>
@@ -109,6 +111,7 @@ export const uiSettingsSchema = z.object({
   filesShowHidden: z.boolean(),
   filesPanelWidth: filesPanelWidthSchema,
   notifyTransfers: z.boolean(),
+  filesFollowTerminal: z.boolean(),
 })
 export type UiSettings = z.infer<typeof uiSettingsSchema>
 
@@ -132,6 +135,7 @@ export const uiSettingsPatchSchema = z
     filesShowHidden: z.boolean().optional(),
     filesPanelWidth: filesPanelWidthSchema.optional(),
     notifyTransfers: z.boolean().optional(),
+    filesFollowTerminal: z.boolean().optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, { message: 'Empty patch' })
 export type UiSettingsPatch = z.infer<typeof uiSettingsPatchSchema>
@@ -155,6 +159,7 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   filesShowHidden: true,
   filesPanelWidth: 380,
   notifyTransfers: true,
+  filesFollowTerminal: true,
 }
 
 /** Persian when the system prefers it, otherwise English. */

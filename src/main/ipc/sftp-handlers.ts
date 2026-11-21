@@ -1,4 +1,5 @@
 import type { RemoteEdits } from '../sftp/remote-edit'
+import { addShellIntegration } from '../sftp/shell-integration'
 import type { DownloadTarget, SftpService } from '../sftp/sftp-service'
 import type { EventSink } from '../ssh/event-sink'
 import type { InvokeEventLike, IpcRouter } from './router'
@@ -54,6 +55,12 @@ export function registerSftpHandlers<E extends InvokeEventLike>(
   router.handle('sftp:chmod', async ({ sessionId, path, mode }, event) => {
     await sftp.chmod(deps.ownerOf(event), sessionId, path, mode)
     return undefined
+  })
+
+  router.handle('shell:integrate', async ({ sessionId, shell }, event) => {
+    const owner = deps.ownerOf(event)
+    const fs = await sftp.remoteFs(sftp.connectionOf(owner, sessionId))
+    return addShellIntegration(fs, shell)
   })
 
   router.handle('files:pickUpload', async (_payload, event) => {

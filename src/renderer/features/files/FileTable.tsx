@@ -43,7 +43,9 @@ import {
   goUp,
   openEntry,
   refresh,
+  showIntegration,
   toggleBookmark,
+  toggleFollow,
   uploadDropped,
   uploadPicked,
 } from './actions'
@@ -175,6 +177,10 @@ export function FileTable({ paneId, folder }: { paneId: string; folder: FolderSt
     } else if (key === 'F7') {
       handled()
       askNewFolder(paneId)
+    } else if (key === 'F6') {
+      handled()
+      if (event.shiftKey) showIntegration(paneId)
+      else toggleFollow(paneId)
     } else if ((key === 'F10' && event.shiftKey) || key === 'ContextMenu') {
       handled()
       const row = bodyRef.current?.querySelector<HTMLElement>(

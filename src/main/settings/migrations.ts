@@ -49,6 +49,7 @@ export const SETTINGS_MIGRATIONS: readonly SettingsMigration[] = [
       notifyTransfers: true,
     }),
   },
+  { from: 9, migrate: (v9) => ({ ...v9, version: 10, filesFollowTerminal: true }) },
 ]
 
 export type MigrationResult =

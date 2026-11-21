@@ -25,6 +25,7 @@ const TERMINAL = {
   filesShowHidden: true,
   filesPanelWidth: 380,
   notifyTransfers: true,
+  filesFollowTerminal: true,
 }
 
 describe('migrateSettings', () => {

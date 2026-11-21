@@ -49,6 +49,7 @@ import {
 } from './security'
 import { uiSettingsPatchSchema, uiSettingsSchema } from './settings'
 import { bookmarksSchema } from './remote-path'
+import { shellIntegrationRequestSchema, shellIntegrationResponseSchema } from './shell-integration'
 import {
   droppedFilesSchema,
   editActionSchema,
@@ -361,6 +362,14 @@ export const ipcContract = {
   'sftp:chmod': {
     request: sftpChmodRequestSchema,
     response: z.undefined(),
+  },
+  /**
+   * "Add to ~/.bashrc": appends the folder-reporting lines shown to the user
+   * (shell-integration.ts), once. Nothing runs on the server.
+   */
+  'shell:integrate': {
+    request: shellIntegrationRequestSchema,
+    response: shellIntegrationResponseSchema,
   },
   'settings:get': {
     request: noPayload,

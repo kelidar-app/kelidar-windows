@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { startTestServer, type TestServer } from '../integration/helpers/ssh-server'
+import type { RendererApi } from '../../src/shared/ipc'
 import { closeAll, launch } from './launch'
 
 const PASSWORD = 'e2e-Pass-Heron-3471'
@@ -17,8 +18,9 @@ async function shot(page: Page, name: string): Promise<void> {
 /**
  * Phase 3 smoke test. Step 3.2 (Files panel): Ctrl+3 opens the files of the
  * tab's server beside the terminal; the list sorts, and the keys of the file
- * list create, rename, chmod, bookmark and delete. Later steps add to this
- * file.
+ * list create, rename, chmod, bookmark and delete. Step 3.4 (Follow the
+ * terminal): an OSC 7 report moves the panel, and the setup adds its lines
+ * to ~/.bashrc. Later steps add to this file.
  */
 test('Phase 3 smoke: the files panel beside the terminal', async () => {
   const userData = await mkdtemp(path.join(os.tmpdir(), 'kelidar-e2e-p3-'))
@@ -130,6 +132,37 @@ test('Phase 3 smoke: the files panel beside the terminal', async () => {
     await rows.first().click()
     await page.keyboard.press('Control+3')
     await expect(panel).toBeHidden()
+
+    // Step 3.4: the shell reports its folder (OSC 7); the panel follows it.
+    await page.keyboard.press('Control+3')
+    await expect(panel).toBeVisible()
+    const sessionId = (await page.locator('[data-pane-id]').getAttribute('data-session-id')) ?? ''
+    // The test server echoes what is typed, so the report comes back like a shell's.
+    await page.evaluate(
+      ([id, data]) =>
+        (window as unknown as { api: RendererApi }).api.invoke('session:input', {
+          sessionId: id ?? '',
+          data: data ?? '',
+        }),
+      [sessionId, '\x1b]7;file://files-box/home/tester/www\x1b\\'],
+    )
+    await expect(rows).toHaveText([/index\.html/])
+    await expect(panel.locator('[data-files-action="follow"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    // Folder tracking setup: the exact lines, added to ~/.bashrc with one click.
+    await panel.getByRole('button', { name: 'More' }).click()
+    await page.getByRole('menuitem', { name: 'Set up folder tracking…' }).click()
+    const setup = page.getByRole('dialog', { name: 'Let the files panel follow the terminal' })
+    await expect(setup.locator('[data-integration-snippet]')).toContainText('PROMPT_COMMAND')
+    await shot(page, 'files-integration')
+    await setup.getByRole('button', { name: 'Add to ~/.bashrc' }).click()
+    await expect(setup.getByRole('status')).toContainText('Added to /home/tester/.bashrc.')
+    expect(await readFile(path.join(home, '.bashrc'), 'utf8')).toContain('# >>> kelidar')
+    await setup.getByRole('button', { name: 'Close' }).click()
+    await expect(setup).toBeHidden()
 
     expect(consoleErrors).toEqual([])
   } finally {

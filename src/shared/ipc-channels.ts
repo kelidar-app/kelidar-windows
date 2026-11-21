@@ -59,6 +59,7 @@ export const IPC_CHANNELS = [
   'sftp:rename',
   'sftp:delete',
   'sftp:chmod',
+  'shell:integrate',
   'settings:get',
   'settings:update',
   'transfer:upload',

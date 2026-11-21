@@ -31,9 +31,16 @@ export type FilesDialog =
   | { kind: 'delete'; paneId: string; names: string[] }
   | { kind: 'chmod'; paneId: string; names: string[]; mode: number }
   | { kind: 'overwrite'; paneId: string; dir: string; files: LocalFile[]; existing: string[] }
+  /** Files dropped on a terminal whose folder is unknown: where to? */
+  | { kind: 'uploadTarget'; paneId: string; files: LocalFile[]; suggested: string }
+  /** The lines that make the shell report its folder, with "Add to ~/.bashrc". */
+  | { kind: 'integration'; paneId: string }
 
 interface FilesState {
   folders: Record<string, Folder>
+  /** Each terminal pane's folder, as its shell reports it (OSC 7). */
+  cwd: Record<string, string>
+  setCwd: (paneId: string, path: string) => void
   sort: Sort
   dialog: FilesDialog | null
   /** Increments when the file list should take focus. */
@@ -81,7 +88,13 @@ export const useFilesStore = create<FilesState>()((set, get) => {
 
   return {
     folders: {},
+    cwd: {},
     sort: { key: 'name', dir: 'asc' },
+
+    setCwd: (paneId, path) => {
+      if (get().cwd[paneId] === path) return
+      set((state) => ({ cwd: { ...state.cwd, [paneId]: path } }))
+    },
     dialog: null,
     focusRequest: 0,
     editPathRequest: 0,
@@ -180,6 +193,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
       requests.delete(paneId)
       set((state) => ({
         folders: Object.fromEntries(Object.entries(state.folders).filter(([id]) => id !== paneId)),
+        cwd: Object.fromEntries(Object.entries(state.cwd).filter(([id]) => id !== paneId)),
       }))
     },
   }

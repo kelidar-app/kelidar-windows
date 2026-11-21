@@ -5,6 +5,7 @@ import { useEditsStore } from '@renderer/stores/edits'
 import { useFilesStore, type Folder } from '@renderer/stores/files'
 import { useHostsStore } from '@renderer/stores/hosts'
 import { showNotice } from '@renderer/stores/notice'
+import { useSettingsStore } from '@renderer/stores/settings'
 import { activePaneId, useTabsStore, type Pane } from '@renderer/stores/tabs'
 import { useTransfersStore } from '@renderer/stores/transfers'
 import { joinRemote, parentOf } from './remote-paths'
@@ -25,6 +26,8 @@ export const FILE_KEYS = {
   copyPath: 'Ctrl+Shift+C',
   selectAll: 'Ctrl+A',
   menu: 'Shift+F10',
+  follow: 'F6',
+  integration: 'Shift+F6',
 } as const
 
 type Result = { ok: true } | { ok: false; code: ErrorCode }
@@ -141,12 +144,14 @@ export async function uploadDropped(paneId: string, files: readonly File[], dir?
  */
 export async function uploadFiles(paneId: string, files: readonly LocalFile[], dir?: string) {
   const folder = folderOf(paneId)
+  const sessionId = paneOf(paneId)?.sessionId
   const target = dir ?? folder?.path ?? undefined
-  if (folder === undefined || target === undefined) return
+  if (sessionId === undefined || target === undefined) return
   let names: Set<string>
-  if (target === folder.path) names = new Set(folder.entries.map((entry) => entry.name))
-  else {
-    const listing = await api.invoke('sftp:list', { sessionId: folder.sessionId, path: target })
+  if (folder !== undefined && target === folder.path && folder.sessionId === sessionId) {
+    names = new Set(folder.entries.map((entry) => entry.name))
+  } else {
+    const listing = await api.invoke('sftp:list', { sessionId, path: target })
     if (!listing.ok) {
       fail(listing.error.code)
       return
@@ -168,6 +173,38 @@ export async function uploadFiles(paneId: string, files: readonly LocalFile[], d
   )
 }
 
+/**
+ * Files dropped on a terminal go to the folder its shell is in (with folder
+ * tracking set up); otherwise the user says where.
+ */
+export async function dropOnTerminal(paneId: string, dropped: readonly File[]): Promise<void> {
+  const sessionId = paneOf(paneId)?.sessionId
+  if (sessionId === undefined || dropped.length === 0) return
+  const granted = await api.grantDroppedFiles(dropped)
+  if (!granted.ok) {
+    fail(granted.error.code)
+    return
+  }
+  if (granted.data.length === 0) return
+  const cwd = useFilesStore.getState().cwd[paneId]
+  if (cwd !== undefined) {
+    await uploadFiles(paneId, granted.data, cwd)
+    return
+  }
+  let suggested = folderOf(paneId)?.path ?? undefined
+  if (suggested === undefined) {
+    const home = await api.invoke('sftp:list', { sessionId })
+    if (!home.ok) {
+      fail(home.error.code)
+      return
+    }
+    suggested = home.data.path
+  }
+  useFilesStore
+    .getState()
+    .showDialog({ kind: 'uploadTarget', paneId, files: granted.data, suggested })
+}
+
 /** The overwrite dialog's answer: replace those files, or upload only the new ones. */
 export async function answerOverwrite(
   paneId: string,
@@ -184,10 +221,10 @@ export async function answerOverwrite(
 }
 
 async function queueUpload(paneId: string, dir: string, tokens: string[], overwrite: boolean) {
-  const folder = folderOf(paneId)
-  if (folder === undefined || tokens.length === 0) return
+  const sessionId = paneOf(paneId)?.sessionId
+  if (sessionId === undefined || tokens.length === 0) return
   const result = await api.invoke('transfer:upload', {
-    sessionId: folder.sessionId,
+    sessionId,
     remoteDir: dir,
     files: tokens,
     overwrite,
@@ -348,6 +385,24 @@ export function copyPath(paneId: string): void {
   void api.invoke('clipboard:writeText', { text }).then((result) => {
     if (result.ok) showNotice({ kind: 'info', key: 'files.pathCopied' })
   })
+}
+
+/**
+ * "Follow the terminal" on or off. Turning it on before the shell reports
+ * its folder opens the setup (the lines for ~/.bashrc).
+ */
+export function toggleFollow(paneId: string): void {
+  const settings = useSettingsStore.getState()
+  const next = !settings.settings.filesFollowTerminal
+  void settings.update({ filesFollowTerminal: next })
+  const cwd = useFilesStore.getState().cwd[paneId]
+  if (next && cwd === undefined) {
+    useFilesStore.getState().showDialog({ kind: 'integration', paneId })
+  } else if (next && cwd !== undefined) goTo(paneId, cwd)
+}
+
+export function showIntegration(paneId: string): void {
+  useFilesStore.getState().showDialog({ kind: 'integration', paneId })
 }
 
 /** The saved host behind a pane, for bookmarks (Quick Connect sessions have none). */

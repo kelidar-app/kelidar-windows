@@ -7,8 +7,14 @@ import { Field } from '@renderer/components/ui/field'
 import { FormDialog, FormError } from '@renderer/components/ui/form-dialog'
 import { Input } from '@renderer/components/ui/input'
 import { useFilesStore, type FilesDialog } from '@renderer/stores/files'
+import { reloadCommand, integrationSnippet, SHELL_RC, type Shell } from '@shared/shell-integration'
+import { ChoiceGroup } from '@renderer/components/ui/choice-group'
+import { api } from '@renderer/lib/api'
+import { showNotice } from '@renderer/stores/notice'
 import {
   answerOverwrite,
+  paneOf,
+  uploadFiles,
   changeMode,
   folderOf,
   makeFolder,
@@ -16,7 +22,7 @@ import {
   renameEntry,
 } from './actions'
 import { modeOctal, modeString, parseOctal } from './format'
-import { isValidName } from './remote-paths'
+import { isValidName, resolveTyped } from './remote-paths'
 
 /** The dialogs of the files panel, one at a time. */
 export function FileDialogs() {
@@ -34,6 +40,10 @@ export function FileDialogs() {
       return <ChmodDialog dialog={dialog} onDone={close} />
     case 'overwrite':
       return <OverwriteDialog dialog={dialog} onDone={close} />
+    case 'uploadTarget':
+      return <UploadTargetDialog dialog={dialog} onDone={close} />
+    case 'integration':
+      return <IntegrationDialog dialog={dialog} onDone={close} />
   }
 }
 
@@ -338,6 +348,188 @@ function OverwriteDialog({
       }
     >
       <NameList names={dialog.existing} />
+    </Dialog>
+  )
+}
+
+/** Files dropped on a terminal whose folder is unknown: which folder on the server? */
+function UploadTargetDialog({
+  dialog,
+  onDone,
+}: {
+  dialog: Extract<FilesDialog, { kind: 'uploadTarget' }>
+  onDone: () => void
+}) {
+  const { t } = useTranslation()
+  const [path, setPath] = useState(dialog.suggested)
+  const [error, setError] = useState<string | null>(null)
+  const submit = (event: SyntheticEvent): void => {
+    event.preventDefault()
+    const target = resolveTyped(path, dialog.suggested, dialog.suggested)
+    if (target === null) {
+      setError(t('files.uploadTarget.invalid'))
+      return
+    }
+    onDone()
+    void uploadFiles(dialog.paneId, dialog.files, target)
+  }
+  return (
+    <FormDialog
+      title={t('files.uploadTarget.title', { count: dialog.files.length })}
+      description={t('files.uploadTarget.body')}
+      onDone={onDone}
+      onSubmit={submit}
+      busy={false}
+      submitLabel={t('files.upload')}
+    >
+      <NameList names={dialog.files.map((file) => file.name)} />
+      <Field label={t('files.uploadTarget.folder')} error={error}>
+        {({ id, describedBy, invalid }) => (
+          <Input
+            id={id}
+            dir="ltr"
+            autoFocus
+            data-autofocus
+            spellCheck={false}
+            className="font-mono"
+            aria-describedby={describedBy}
+            aria-invalid={invalid}
+            value={path}
+            onChange={(event) => {
+              setPath(event.target.value)
+              setError(null)
+            }}
+          />
+        )}
+      </Field>
+    </FormDialog>
+  )
+}
+
+/**
+ * Folder tracking: the exact lines for ~/.bashrc or ~/.zshrc, with "Add"
+ * (appends them over SFTP, once) and "Copy". Nothing runs on the server
+ * unless the user also clicks "Run it in this terminal".
+ */
+function IntegrationDialog({
+  dialog,
+  onDone,
+}: {
+  dialog: Extract<FilesDialog, { kind: 'integration' }>
+  onDone: () => void
+}) {
+  const { t } = useTranslation()
+  const [shell, setShell] = useState<Shell>('bash')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<{ status: 'added' | 'present'; file: string } | null>(null)
+  const [failed, setFailed] = useState<ErrorCode | null>(null)
+  const pane = paneOf(dialog.paneId)
+  const snippet = integrationSnippet(shell)
+  const reload = reloadCommand(shell)
+
+  const add = (): void => {
+    if (pane === undefined) return
+    setBusy(true)
+    setFailed(null)
+    void api.invoke('shell:integrate', { sessionId: pane.sessionId, shell }).then((result) => {
+      setBusy(false)
+      if (result.ok) setDone(result.data)
+      else setFailed(result.error.code)
+    })
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onDone}
+      title={t('files.integration.title')}
+      description={t('files.integration.body')}
+      className="w-[min(40rem,calc(100vw-2rem))]"
+      footer={
+        <>
+          <Button variant="outline" onClick={onDone}>
+            {t('common.close')}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              void api.invoke('clipboard:writeText', { text: snippet }).then((result) => {
+                if (result.ok) showNotice({ kind: 'info', key: 'files.integration.copied' })
+              })
+            }}
+          >
+            {t('files.integration.copy')}
+          </Button>
+          <Button disabled={busy || pane === undefined} autoFocus data-autofocus onClick={add}>
+            {t('files.integration.add', { file: `~/${SHELL_RC[shell]}` })}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <ChoiceGroup
+          legend={t('files.integration.shell')}
+          value={shell}
+          choices={[
+            { value: 'bash', label: 'bash' },
+            { value: 'zsh', label: 'zsh' },
+          ]}
+          onChange={(next) => {
+            setShell(next)
+            setDone(null)
+          }}
+        />
+        <div className="flex flex-col gap-1.5">
+          <p className="text-sm">
+            {t('files.integration.lines', { file: `~/${SHELL_RC[shell]}` })}
+          </p>
+          <pre
+            dir="ltr"
+            data-integration-snippet=""
+            className="overflow-x-auto rounded-md bg-muted p-3 text-start font-mono text-xs whitespace-pre select-text"
+          >
+            {snippet}
+          </pre>
+          <p className="text-xs text-muted-foreground">{t('files.integration.tmux')}</p>
+        </div>
+        {done !== null && (
+          <div
+            role="status"
+            className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm"
+          >
+            <p>
+              {done.status === 'added'
+                ? t('files.integration.added', { file: done.file })
+                : t('files.integration.present', { file: done.file })}
+            </p>
+            <p className="text-muted-foreground">{t('files.integration.reload')}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <code
+                dir="ltr"
+                className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs select-text"
+              >
+                {reload}
+              </code>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pane === undefined || pane.state !== 'ready'}
+                onClick={() => {
+                  if (pane === undefined) return
+                  void api.invoke('session:input', {
+                    sessionId: pane.sessionId,
+                    data: `${reload}\r`,
+                  })
+                  onDone()
+                }}
+              >
+                {t('files.integration.runNow')}
+              </Button>
+            </div>
+          </div>
+        )}
+        <FormError message={failed === null ? undefined : t(`errors.${failed}`)} />
+      </div>
     </Dialog>
   )
 }

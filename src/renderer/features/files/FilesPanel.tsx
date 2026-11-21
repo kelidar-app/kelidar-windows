@@ -9,8 +9,11 @@ import {
   Eye,
   EyeOff,
   FolderPlus,
+  Link,
   LoaderCircle,
   RefreshCw,
+  Terminal,
+  Unlink,
   Upload,
   X,
 } from 'lucide-react'
@@ -38,6 +41,7 @@ import {
   goTo,
   goUp,
   hostOfPane,
+  toggleFollow,
   refresh,
   toggleBookmark,
   uploadDropped,
@@ -65,13 +69,25 @@ export function FilesPanel({ tab }: { tab: TerminalTab }) {
 
   // First listing, and a new listing after "Connect again" (a new session).
   const ready = pane?.state === 'ready'
+  const follow = useSettingsStore((state) => state.settings.filesFollowTerminal)
+  const cwd = useFilesStore((state) => (pane === undefined ? undefined : state.cwd[pane.id]))
   useEffect(() => {
     if (pane === undefined || !ready) return
     const current = useFilesStore.getState().folders[pane.id]
     if (current === undefined || current.sessionId !== pane.sessionId || current.error !== null) {
-      void useFilesStore.getState().open(pane.id, pane.sessionId, current?.path ?? undefined)
+      const start = current?.path ?? (follow ? cwd : undefined) ?? undefined
+      void useFilesStore.getState().open(pane.id, pane.sessionId, start)
     }
-  }, [pane?.id, pane?.sessionId, ready, pane])
+  }, [pane?.id, pane?.sessionId, ready, pane, follow, cwd])
+
+  // Follow the terminal: the shell reported a new folder (OSC 7).
+  useEffect(() => {
+    if (!follow || cwd === undefined || pane === undefined || !ready) return
+    const current = useFilesStore.getState().folders[pane.id]
+    if (current?.path != null && current.path !== cwd && !current.loading) {
+      void useFilesStore.getState().open(pane.id, pane.sessionId, cwd)
+    }
+  }, [follow, cwd, pane, ready])
 
   // "Show files" from the keyboard, or a dialog closed: focus the list, once it is there.
   const wantsFocus = useRef(false)
@@ -247,6 +263,9 @@ function Toolbar({ pane, folder }: { pane: Pane; folder: Folder }) {
   const [more, setMore] = useState<MenuAnchor | null>(null)
   const hostId = hostOfPane(pane.id)
   const bookmarks = bookmarksOf(pane.id)
+  const follow = useSettingsStore((state) => state.settings.filesFollowTerminal)
+  const tracked = useFilesStore((state) => state.cwd[pane.id] !== undefined)
+  const following = follow && tracked
   const marked = folder.path !== null && bookmarks.includes(folder.path)
 
   const bookmarkEntries: MenuEntry[] = [
@@ -282,6 +301,15 @@ function Toolbar({ pane, folder }: { pane: Pane; folder: Folder }) {
     })),
   ]
   const moreEntries: MenuEntry[] = [
+    {
+      id: 'integration',
+      label: t('files.integration.open'),
+      icon: Terminal,
+      shortcut: FILE_KEYS.integration,
+      onSelect: () => {
+        useFilesStore.getState().showDialog({ kind: 'integration', paneId: pane.id })
+      },
+    },
     {
       id: 'hidden',
       label: showHidden ? t('files.hideHidden') : t('files.showHidden'),
@@ -362,6 +390,15 @@ function Toolbar({ pane, folder }: { pane: Pane; folder: Folder }) {
         { id: 'upload' },
       )}
       <span className="flex-1" />
+      {tool(
+        following ? t('files.follow.on') : t('files.follow.off'),
+        FILE_KEYS.follow,
+        following ? Link : Unlink,
+        () => {
+          toggleFollow(pane.id)
+        },
+        { pressed: follow, id: 'follow' },
+      )}
       {tool(
         t('files.bookmarks.title'),
         undefined,

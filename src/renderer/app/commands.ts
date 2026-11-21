@@ -12,7 +12,9 @@ import {
   hostOfPane,
   refresh,
   selectedEntries,
+  showIntegration,
   toggleBookmark,
+  toggleFollow,
   uploadPicked,
 } from '@renderer/features/files/actions'
 import { FOCUS, paneIds } from '@renderer/features/terminal/layout'
@@ -441,6 +443,8 @@ export const COMMANDS: readonly AppCommand[] = [
     useFilesStore.getState().requestPathEdit()
   }),
   fileCommand('filesCopyPath', FILE_KEYS.copyPath, copyPath),
+  fileCommand('filesFollow', FILE_KEYS.follow, toggleFollow),
+  fileCommand('filesIntegration', FILE_KEYS.integration, showIntegration),
   command(
     'fillSudo',
     'terminal',

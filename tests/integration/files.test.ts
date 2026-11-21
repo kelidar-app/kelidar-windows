@@ -790,6 +790,33 @@ describe('edit with the default app', () => {
   })
 })
 
+describe('folder tracking setup', () => {
+  it('adds the lines to ~/.bashrc once, after what is there', async () => {
+    const { h, home, sessionId } = await connect()
+    await writeFile(path.join(home, '.bashrc'), 'alias ll="ls -l"')
+    expect(await h.call('shell:integrate', { sessionId, shell: 'bash' })).toEqual({
+      status: 'added',
+      file: '/home/tester/.bashrc',
+    })
+    const after = await readFile(path.join(home, '.bashrc'), 'utf8')
+    expect(after.startsWith('alias ll="ls -l"\n\n# >>> kelidar')).toBe(true)
+    expect(after).toContain('PROMPT_COMMAND')
+    expect(await h.call('shell:integrate', { sessionId, shell: 'bash' })).toMatchObject({
+      status: 'present',
+    })
+    expect(await readFile(path.join(home, '.bashrc'), 'utf8')).toBe(after)
+  })
+
+  it('creates ~/.zshrc when there is none', async () => {
+    const { h, home, sessionId } = await connect()
+    expect(await h.call('shell:integrate', { sessionId, shell: 'zsh' })).toEqual({
+      status: 'added',
+      file: '/home/tester/.zshrc',
+    })
+    expect(await readFile(path.join(home, '.zshrc'), 'utf8')).toContain('add-zsh-hook precmd')
+  })
+})
+
 /** Run with KELIDAR_LARGE_TRANSFER=1 (takes about a minute and 2 GB of disk). */
 describe.skipIf(process.env['KELIDAR_LARGE_TRANSFER'] !== '1')('1 GB round trip', () => {
   const streamHash = (file: string) =>

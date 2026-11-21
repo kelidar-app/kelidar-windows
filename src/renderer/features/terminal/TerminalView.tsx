@@ -9,9 +9,11 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '@shared/settings'
+import { parseOsc7 } from '@shared/shell-integration'
 import { api } from '@renderer/lib/api'
 import { onSessionData } from '@renderer/lib/session-events'
 import { usePrefersDark } from '@renderer/lib/use-prefers-dark'
+import { useFilesStore } from '@renderer/stores/files'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useTabsStore, type Pane } from '@renderer/stores/tabs'
 import { isMultiLine, useTerminalUiStore } from '@renderer/stores/terminal-ui'
@@ -123,6 +125,12 @@ export function TerminalView({
         },
       ),
     )
+    // The shell reports its folder (OSC 7) when the user set up folder tracking.
+    const osc7 = term.parser.registerOscHandler(7, (data) => {
+      const path = parseOsc7(data)
+      if (path !== null) useFilesStore.getState().setCwd(pane.id, path)
+      return true
+    })
     term.open(container)
     loadWebgl(term)
     termRef.current = term
@@ -203,6 +211,7 @@ export function TerminalView({
 
     return () => {
       unregister()
+      osc7.dispose()
       container.removeEventListener('contextmenu', onContextMenu)
       container.removeEventListener('focusin', onFocusIn)
       for (const subscription of subscriptions) subscription.dispose()

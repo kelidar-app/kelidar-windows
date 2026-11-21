@@ -10,7 +10,7 @@ import {
   ShieldAlert,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatTarget } from '@shared/address'
 import type { ErrorCode } from '@shared/errors'
@@ -19,6 +19,9 @@ import { Button } from '@renderer/components/ui/button'
 import { Dialog } from '@renderer/components/ui/dialog'
 import { api } from '@renderer/lib/api'
 import { cn } from '@renderer/lib/cn'
+import { dropOnTerminal } from '@renderer/features/files/actions'
+import { draggingFiles } from '@renderer/features/files/drag'
+import { useFilesStore } from '@renderer/stores/files'
 import { useHostFormStore, useHostsStore } from '@renderer/stores/hosts'
 import { useTabsStore, type Pane } from '@renderer/stores/tabs'
 import { TerminalView } from './TerminalView'
@@ -44,10 +47,29 @@ export function TerminalPane({
   const { t } = useTranslation()
   const environment = usePaneEnvironment(pane)
   const focusPane = useTabsStore((state) => state.focusPane)
+  const cwd = useFilesStore((state) => state.cwd[pane.id])
+  const [dropping, setDropping] = useState(false)
+  const accepts = (event: DragEvent): boolean => draggingFiles(event) && pane.state === 'ready'
   return (
     <section
       aria-label={pane.title}
       data-pane-id={pane.id}
+      data-session-id={pane.sessionId}
+      onDragOver={(event) => {
+        if (!accepts(event)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+        if (!dropping) setDropping(true)
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false)
+      }}
+      onDrop={(event) => {
+        if (!draggingFiles(event)) return
+        event.preventDefault()
+        setDropping(false)
+        if (pane.state === 'ready') void dropOnTerminal(pane.id, [...event.dataTransfer.files])
+      }}
       data-pane-state={pane.state}
       data-focused={focused ? '' : undefined}
       data-environment={environment}
@@ -72,6 +94,16 @@ export function TerminalPane({
       {pane.source.kind === 'quick' && pane.state === 'ready' && <SaveHostBar pane={pane} />}
       <TerminalView pane={pane} visible={visible} focused={focused} />
       {pane.state === 'ready' && pane.sudo?.canFill === true && <SudoBar pane={pane} />}
+      {dropping && (
+        <div
+          data-terminal-drop=""
+          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center border-2 border-dashed border-primary bg-primary/10"
+        >
+          <span dir="auto" className="rounded-md bg-card px-3 py-2 text-sm font-medium shadow">
+            {cwd === undefined ? t('files.dropOnTerminalAsk') : t('files.dropHere', { path: cwd })}
+          </span>
+        </div>
+      )}
     </section>
   )
 }

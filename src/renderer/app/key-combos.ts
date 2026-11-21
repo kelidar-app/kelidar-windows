@@ -140,6 +140,8 @@ export const COMMAND_IDS = [
   'filesBookmark',
   'filesGoTo',
   'filesCopyPath',
+  'filesFollow',
+  'filesIntegration',
 ] as const
 export type CommandId = (typeof COMMAND_IDS)[number]
 
@@ -217,4 +219,6 @@ export const COMMAND_KEYS: Record<CommandId, readonly KeyCombo[]> = {
   filesBookmark: [],
   filesGoTo: [],
   filesCopyPath: [],
+  filesFollow: [],
+  filesIntegration: [],
 }

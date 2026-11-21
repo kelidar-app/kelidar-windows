@@ -190,6 +190,64 @@ export class RemoteFs {
     })
   }
 
+  /** A small text file's contents; null when it does not exist. */
+  async readText(remotePath: string, maxBytes: number): Promise<string | null> {
+    let handle: Buffer
+    try {
+      handle = await sftpCall<Buffer>(this.sftp, (done) => {
+        this.sftp.open(remotePath, 'r', done)
+      })
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'SFTP_NOT_FOUND') return null
+      throw error
+    }
+    try {
+      const chunks: Buffer[] = []
+      let total = 0
+      for (;;) {
+        const length = Math.min(32 * 1024, maxBytes - total)
+        if (length <= 0) throw new AppError('SFTP_TOO_MANY_ITEMS')
+        const buffer = Buffer.alloc(length)
+        const read = await sftpCall<number>(this.sftp, (done) => {
+          this.sftp.read(handle, buffer, 0, length, total, (error, bytes) => {
+            done(error, bytes)
+          })
+        })
+        if (read === 0) break
+        chunks.push(buffer.subarray(0, read))
+        total += read
+      }
+      return Buffer.concat(chunks).toString('utf8')
+    } finally {
+      await sftpCall<undefined>(this.sftp, (done) => {
+        this.sftp.close(handle, (error) => {
+          done(error, undefined)
+        })
+      }).catch(() => undefined)
+    }
+  }
+
+  /** Adds text at the end of a file (created when missing), touching nothing else. */
+  async appendText(remotePath: string, text: string, at: number): Promise<void> {
+    const handle = await sftpCall<Buffer>(this.sftp, (done) => {
+      this.sftp.open(remotePath, 'a', done)
+    })
+    try {
+      const data = Buffer.from(text, 'utf8')
+      await sftpCall<undefined>(this.sftp, (done) => {
+        this.sftp.write(handle, data, 0, data.length, at, (error) => {
+          done(error, undefined)
+        })
+      })
+    } finally {
+      await sftpCall<undefined>(this.sftp, (done) => {
+        this.sftp.close(handle, (error) => {
+          done(error, undefined)
+        })
+      }).catch(() => undefined)
+    }
+  }
+
   /**
    * Deletes a file, a symlink (never what it points to) or a folder with
    * everything in it. A folder is walked first, so nothing is deleted when it

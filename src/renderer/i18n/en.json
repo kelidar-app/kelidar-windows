@@ -494,7 +494,9 @@
     "filesBookmark": "Bookmark this folder",
     "filesGoTo": "Go to a path",
     "filesCopyPath": "Copy the path",
-    "filesEdit": "Open the selected file in your editor"
+    "filesEdit": "Open the selected file in your editor",
+    "filesFollow": "Follow the terminal's folder (on or off)",
+    "filesIntegration": "Set up folder tracking for the files panel"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -917,6 +919,33 @@
       "uploadMine": "Upload mine",
       "reopen": "Open {{name}} in the editor again",
       "stop": "Stop editing {{name}}"
+    },
+    "dropOnTerminalAsk": "Drop to upload; you choose the folder next",
+    "follow": {
+      "on": "Following the terminal's folder. Click to stop.",
+      "off": "Follow the terminal's folder"
+    },
+    "uploadTarget": {
+      "title_one": "Upload this file to which folder?",
+      "title_other": "Upload {{count}} files to which folder?",
+      "body": "The terminal has not said which folder it is in. Set up folder tracking to skip this question.",
+      "folder": "Folder on the server",
+      "invalid": "Type a folder path, like /var/www."
+    },
+    "integration": {
+      "open": "Set up folder tracking…",
+      "title": "Let the files panel follow the terminal",
+      "body": "With these lines in your shell's startup file, the shell tells Kelidar its folder after every command. The files panel then follows cd, and files dropped on the terminal land in that folder. Nothing else changes.",
+      "shell": "Your shell",
+      "lines": "Lines for {{file}}:",
+      "tmux": "Inside tmux (sticky sessions) the folder is not passed on, so the panel can't follow there.",
+      "copy": "Copy the lines",
+      "add": "Add to {{file}}",
+      "added": "Added to {{file}}.",
+      "present": "Already in {{file}}; nothing was changed.",
+      "reload": "New terminals use it right away. To use it in this one now, run:",
+      "runNow": "Run it in this terminal",
+      "copied": "Lines copied."
     }
   }
 }
