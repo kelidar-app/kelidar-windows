@@ -50,7 +50,9 @@ function roundTrip(port: number, text: string): Promise<string> {
  * list create, rename, chmod, bookmark and delete. Step 3.4 (Follow the
  * terminal): an OSC 7 report moves the panel, and the setup adds its lines
  * to ~/.bashrc. Step 3.5 (Tunnels): a local tunnel made in the Tunnels
- * section, switched on and used, then off. Later steps add to this file.
+ * section, switched on and used, then off. Step 3.6 (Tunnel UX): presets
+ * fill the form, the path diagram follows, and a web tunnel offers "Open in
+ * browser". Later steps add to this file.
  */
 test('Phase 3 smoke: the files panel beside the terminal', async () => {
   const userData = await mkdtemp(path.join(os.tmpdir(), 'kelidar-e2e-p3-'))
@@ -225,6 +227,32 @@ test('Phase 3 smoke: the files panel beside the terminal', async () => {
     await row.getByRole('switch', { name: 'Database on or off' }).click()
     await expect(row).toHaveAttribute('data-tunnel-status', 'off')
     echo.close()
+
+    // Step 3.6: presets fill the form and the path diagram follows it.
+    await page.keyboard.press('Control+Shift+4')
+    const presetForm = page.getByRole('dialog', { name: 'New tunnel' })
+    await presetForm.getByRole('button', { name: 'Database' }).click()
+    await page.getByRole('menuitem', { name: 'PostgreSQL (port 5432)' }).click()
+    await expect(presetForm.getByLabel('Port on this computer')).toHaveValue('5432')
+    await expect(presetForm.getByLabel('Port of the service')).toHaveValue('5432')
+    const path3 = presetForm.locator('[data-tunnel-path="local"]')
+    await expect(path3).toContainText('127.0.0.1:5432')
+    await expect(path3).toContainText('Files box')
+    await expect(path3).toContainText('localhost:5432')
+    await shot(page, 'tunnel-form')
+    await presetForm.getByRole('button', { name: 'Share localhost' }).click()
+    await expect(presetForm.locator('[data-tunnel-path="remote"]')).toContainText('127.0.0.1:3000')
+    await presetForm.getByRole('button', { name: 'Web panel' }).click()
+    await presetForm.getByLabel('Port on this computer').fill(String(await freePort()))
+    await presetForm.getByRole('button', { name: 'Save' }).click()
+    await expect(presetForm).toBeHidden()
+    const web = page.locator('[data-tunnel]', { hasText: 'Web panel of Files box' })
+    await web.getByRole('switch').click()
+    await expect(web).toHaveAttribute('data-tunnel-status', 'on')
+    // Not clicked: it would open the real browser.
+    await expect(web.getByRole('button', { name: 'Open in browser' })).toBeVisible()
+    await web.getByRole('switch').click()
+    await expect(web).toHaveAttribute('data-tunnel-status', 'off')
 
     expect(consoleErrors).toEqual([])
   } finally {

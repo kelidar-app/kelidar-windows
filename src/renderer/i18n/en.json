@@ -1020,6 +1020,35 @@
       "autoStart": "Start with Kelidar",
       "autoStartHint": "Turns on when Kelidar starts, after the vault is unlocked.",
       "defaultProxyName": "Proxy via {{host}}"
+    },
+    "openBrowser": "Open in browser",
+    "presets": {
+      "title": "Start from",
+      "database": "Database",
+      "web": "Web panel",
+      "share": "Share localhost",
+      "databaseItem": "{{name}} (port {{port}})",
+      "engines": {
+        "mysql": "MySQL or MariaDB",
+        "postgres": "PostgreSQL",
+        "redis": "Redis"
+      },
+      "names": {
+        "mysql": "MySQL on {{host}}",
+        "postgres": "PostgreSQL on {{host}}",
+        "redis": "Redis on {{host}}",
+        "web": "Web panel of {{host}}",
+        "share": "My app on {{host}}"
+      }
+    },
+    "path": {
+      "label": "Where the tunnel goes",
+      "computer": "This computer",
+      "server": "Server",
+      "through": "through SSH",
+      "target": "Target",
+      "onServer": "port on the server",
+      "anywhere": "Any address"
     }
   }
 }

@@ -91,3 +91,34 @@ export const tunnelViewSchema = z.object({
 export type TunnelView = z.infer<typeof tunnelViewSchema>
 
 export const tunnelIdSchema = z.strictObject({ id: idSchema })
+
+/** The database presets and their usual ports. */
+export const DATABASE_PORTS = { mysql: 3306, postgres: 5432, redis: 6379 } as const
+export type DatabasePreset = keyof typeof DATABASE_PORTS
+
+/** Ports that usually serve a web page, so a local tunnel to them gets "Open in browser". */
+export const WEB_PORTS: ReadonlySet<number> = new Set([
+  80, 443, 3000, 5000, 5173, 8000, 8080, 8081, 8443, 8888, 9000, 9090,
+])
+const HTTPS_PORTS: ReadonlySet<number> = new Set([443, 8443])
+
+/**
+ * The address to open in a browser for a local tunnel to a web page (the
+ * "Web panel" preset, or a usual web port), or null for any other tunnel.
+ */
+export function tunnelWebUrl(tunnel: {
+  type: TunnelType
+  preset?: TunnelPreset | undefined
+  bindHost: string
+  bindPort: number
+  targetPort?: number | undefined
+}): string | null {
+  if (tunnel.type !== 'local') return null
+  const port = tunnel.targetPort
+  if (tunnel.preset !== 'web' && (port === undefined || !WEB_PORTS.has(port))) return null
+  const scheme = port !== undefined && HTTPS_PORTS.has(port) ? 'https' : 'http'
+  const any = tunnel.bindHost === '0.0.0.0' || tunnel.bindHost === '::'
+  const host = isLoopback(tunnel.bindHost) || any ? 'localhost' : tunnel.bindHost
+  const shown = host.includes(':') ? `[${host}]` : host
+  return `${scheme}://${shown}:${String(tunnel.bindPort)}/`
+}

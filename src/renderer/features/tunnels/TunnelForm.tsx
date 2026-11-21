@@ -1,7 +1,15 @@
+import { Database, Globe, Share2 } from 'lucide-react'
 import { useState, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ErrorCode } from '@shared/errors'
-import { LOOPBACK, tunnelHostSchema, type TunnelType } from '@shared/tunnels'
+import {
+  DATABASE_PORTS,
+  LOOPBACK,
+  tunnelHostSchema,
+  type DatabasePreset,
+  type TunnelPreset,
+  type TunnelType,
+} from '@shared/tunnels'
 import { ChoiceGroup } from '@renderer/components/ui/choice-group'
 import { Dialog } from '@renderer/components/ui/dialog'
 import { Field } from '@renderer/components/ui/field'
@@ -9,22 +17,12 @@ import { FormError } from '@renderer/components/ui/form-dialog'
 import { Input } from '@renderer/components/ui/input'
 import { Select } from '@renderer/components/ui/select'
 import { Button } from '@renderer/components/ui/button'
+import { Menu, type MenuAnchor } from '@renderer/components/ui/menu'
 import { useHostsStore } from '@renderer/stores/hosts'
 import { useTunnelsStore, type TunnelForm as FormState } from '@renderer/stores/tunnels'
 import { hostPort } from './tunnel-text'
-
-/** What the form edits, as typed (ports as text until saved). */
-export interface TunnelDraft {
-  name: string
-  hostId: string
-  type: TunnelType
-  /** Only this computer (127.0.0.1) or other computers too (0.0.0.0). */
-  shared: boolean
-  bindPort: string
-  targetHost: string
-  targetPort: string
-  autoStart: boolean
-}
+import { parsePort, presetDraft, PRESET_TYPE, type TunnelDraft } from './tunnel-draft'
+import { TunnelPath } from './TunnelPath'
 
 const DEFAULT_PORT: Record<TunnelType, string> = { local: '', remote: '', dynamic: '1080' }
 
@@ -40,6 +38,7 @@ function draftFrom(form: Exclude<FormState, { mode: 'closed' }>, firstHost: stri
       targetHost: tunnel.targetHost ?? '',
       targetPort: tunnel.targetPort === undefined ? '' : String(tunnel.targetPort),
       autoStart: tunnel.autoStart,
+      preset: tunnel.preset,
     }
   }
   return {
@@ -51,12 +50,8 @@ function draftFrom(form: Exclude<FormState, { mode: 'closed' }>, firstHost: stri
     targetHost: 'localhost',
     targetPort: '',
     autoStart: false,
+    preset: undefined,
   }
-}
-
-const parsePort = (text: string): number | null => {
-  const value = Number(text.trim())
-  return Number.isInteger(value) && value >= 1 && value <= 65_535 ? value : null
 }
 
 export function TunnelFormDialog() {
@@ -95,8 +90,20 @@ function TunnelFormBody({
   const [errors, setErrors] = useState<Partial<Record<keyof TunnelDraft, string>>>({})
   const [failed, setFailed] = useState<ErrorCode | null>(null)
   const [busy, setBusy] = useState(false)
+  const [databases, setDatabases] = useState<MenuAnchor | null>(null)
   const update = (patch: Partial<TunnelDraft>): void => {
-    setDraft((current) => ({ ...current, ...patch }))
+    setDraft((current) => {
+      const next = { ...current, ...patch }
+      // A preset no longer applies once the tunnel is of another kind.
+      if (next.preset !== undefined && PRESET_TYPE[next.preset] !== next.type) {
+        next.preset = undefined
+      }
+      return next
+    })
+    setErrors({})
+  }
+  const choose = (preset: TunnelPreset): void => {
+    setDraft((current) => presetDraft(preset, current))
     setErrors({})
   }
   const host = hosts.find((item) => item.id === draft.hostId)
@@ -120,9 +127,11 @@ function TunnelFormBody({
     const name =
       draft.name.trim() !== ''
         ? draft.name.trim()
-        : draft.type === 'dynamic'
-          ? t('tunnels.form.defaultProxyName', { host: host.name })
-          : `${host.name} ${hostPort(targetHost, targetPort ?? 0)}`
+        : draft.preset !== undefined
+          ? t(`tunnels.presets.names.${draft.preset}`, { host: host.name })
+          : draft.type === 'dynamic'
+            ? t('tunnels.form.defaultProxyName', { host: host.name })
+            : `${host.name} ${hostPort(targetHost, targetPort ?? 0)}`
     setBusy(true)
     void save({
       ...(form.mode === 'edit' ? { id: form.tunnel.id } : {}),
@@ -133,6 +142,7 @@ function TunnelFormBody({
       bindPort,
       ...(draft.type === 'dynamic' ? {} : { targetHost, targetPort: targetPort ?? 0 }),
       autoStart: draft.autoStart,
+      ...(draft.preset === undefined ? {} : { preset: draft.preset }),
     }).then((result) => {
       setBusy(false)
       if (result.ok) onDone()
@@ -141,8 +151,58 @@ function TunnelFormBody({
   }
 
   const localSide = draft.type !== 'remote'
+  const presetButton = (preset: 'database' | 'web' | 'share', Icon: typeof Globe) => {
+    const active =
+      preset === 'database'
+        ? draft.preset === 'mysql' || draft.preset === 'postgres' || draft.preset === 'redis'
+        : draft.preset === preset
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        aria-pressed={active}
+        data-preset={preset}
+        className={active ? 'border-primary bg-primary/10' : undefined}
+        onClick={(event) => {
+          if (preset === 'database') setDatabases({ element: event.currentTarget })
+          else choose(preset)
+        }}
+      >
+        <Icon aria-hidden />
+        {t(`tunnels.presets.${preset}`)}
+      </Button>
+    )
+  }
+  const databaseEntries = (Object.keys(DATABASE_PORTS) as DatabasePreset[]).map((preset) => ({
+    id: preset,
+    label: t('tunnels.presets.databaseItem', {
+      name: t(`tunnels.presets.engines.${preset}`),
+      port: DATABASE_PORTS[preset],
+    }),
+    onSelect: () => {
+      choose(preset)
+    },
+  }))
   return (
     <form className="flex flex-col gap-4" noValidate onSubmit={submit}>
+      <div className="flex flex-col gap-2">
+        <span className="text-sm font-medium">{t('tunnels.presets.title')}</span>
+        <div role="group" aria-label={t('tunnels.presets.title')} className="flex flex-wrap gap-2">
+          {presetButton('database', Database)}
+          {presetButton('web', Globe)}
+          {presetButton('share', Share2)}
+        </div>
+        {databases !== null && (
+          <Menu
+            anchor={databases}
+            entries={databaseEntries}
+            label={t('tunnels.presets.database')}
+            onClose={() => {
+              setDatabases(null)
+            }}
+          />
+        )}
+      </div>
       <Field label={t('tunnels.form.host')} error={errors.hostId ?? null}>
         {({ id, describedBy, invalid }) => (
           <Select
@@ -181,6 +241,14 @@ function TunnelFormBody({
         }}
       />
       <p className="text-sm text-muted-foreground">{t(`tunnels.form.explain.${draft.type}`)}</p>
+      <TunnelPath
+        type={draft.type}
+        bindHost={draft.shared ? '0.0.0.0' : LOOPBACK}
+        bindPort={parsePort(draft.bindPort)}
+        hostName={host?.name ?? ''}
+        targetHost={draft.targetHost.trim()}
+        targetPort={parsePort(draft.targetPort)}
+      />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           label={localSide ? t('tunnels.form.localPort') : t('tunnels.form.serverPort')}

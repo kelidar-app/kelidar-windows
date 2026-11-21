@@ -1020,6 +1020,35 @@
       "autoStart": "شروع همراه Kelidar",
       "autoStartHint": "وقتی Kelidar باز می‌شود، بعد از باز شدن قفل vault، روشن می‌شود.",
       "defaultProxyName": "پراکسی از طریق {{host}}"
+    },
+    "openBrowser": "باز کردن در مرورگر",
+    "presets": {
+      "title": "شروع از",
+      "database": "دیتابیس",
+      "web": "پنل وب",
+      "share": "اشتراک localhost",
+      "databaseItem": "{{name}} (پورت {{port}})",
+      "engines": {
+        "mysql": "MySQL یا MariaDB",
+        "postgres": "PostgreSQL",
+        "redis": "Redis"
+      },
+      "names": {
+        "mysql": "MySQL روی {{host}}",
+        "postgres": "PostgreSQL روی {{host}}",
+        "redis": "Redis روی {{host}}",
+        "web": "پنل وب {{host}}",
+        "share": "برنامه‌ی من روی {{host}}"
+      }
+    },
+    "path": {
+      "label": "مسیر تونل",
+      "computer": "این رایانه",
+      "server": "سرور",
+      "through": "از طریق SSH",
+      "target": "مقصد",
+      "onServer": "پورت روی سرور",
+      "anywhere": "هر نشانی"
     }
   }
 }

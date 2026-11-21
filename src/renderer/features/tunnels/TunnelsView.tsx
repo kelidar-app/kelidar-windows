@@ -1,10 +1,11 @@
-import { Cable, CircleAlert, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Cable, CircleAlert, ExternalLink, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TunnelView } from '@shared/tunnels'
+import { tunnelWebUrl, type TunnelView } from '@shared/tunnels'
 import { SHORTCUTS } from '@renderer/app/shortcuts'
 import { Button } from '@renderer/components/ui/button'
 import { Dialog } from '@renderer/components/ui/dialog'
+import { api } from '@renderer/lib/api'
 import { cn } from '@renderer/lib/cn'
 import { useHostsStore } from '@renderer/stores/hosts'
 import { useTunnelsStore } from '@renderer/stores/tunnels'
@@ -69,6 +70,7 @@ function TunnelRow({ tunnel }: { tunnel: TunnelView }) {
   const openForm = useTunnelsStore((state) => state.openForm)
   const [confirm, setConfirm] = useState(false)
   const remove = useTunnelsStore((state) => state.remove)
+  const webUrl = tunnelWebUrl(tunnel)
   return (
     <li
       data-tunnel={tunnel.id}
@@ -86,6 +88,20 @@ function TunnelRow({ tunnel }: { tunnel: TunnelView }) {
           </span>
         </div>
         <TunnelStatusText tunnel={tunnel} />
+        {webUrl !== null && tunnel.status === 'on' && (
+          <Button
+            size="sm"
+            variant="outline"
+            data-open-browser=""
+            title={webUrl}
+            onClick={() => {
+              void api.invoke('app:openExternal', { url: webUrl })
+            }}
+          >
+            <ExternalLink aria-hidden />
+            {t('tunnels.openBrowser')}
+          </Button>
+        )}
         {tunnel.autoStart && (
           <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
             {t('tunnels.autoStartBadge')}
