@@ -26,7 +26,8 @@ import { registerUpdateHandlers } from '../../../src/main/ipc/update-handlers'
 import { UpdateService, type UpdaterLike } from '../../../src/main/updates/update-service'
 import { OS_RELEASE_COMMAND } from '../../../src/shared/host-extras'
 import { registerSessionHandlers } from '../../../src/main/ipc/session-handlers'
-import { registerSftpHandlers } from '../../../src/main/ipc/sftp-handlers'
+import { registerEditHandlers, registerSftpHandlers } from '../../../src/main/ipc/sftp-handlers'
+import { RemoteEdits } from '../../../src/main/sftp/remote-edit'
 import { SftpService, type DownloadTarget } from '../../../src/main/sftp/sftp-service'
 import { Staging } from '../../../src/main/sftp/staging'
 import type { TransferView } from '../../../src/shared/sftp'
@@ -235,6 +236,8 @@ export async function createHarness(
   /** Files handed to "startDrag", and paths shown in Explorer. */
   const drags: string[][] = []
   const revealed: string[] = []
+  /** Files "opened in the editor"; set editorWorks false to make opening fail. */
+  const editor = { opened: [] as string[], works: true }
   const sftp = new SftpService({
     connectionOf: (owner, sessionId) => sessions.connection(owner, sessionId),
     onTransferFinished: (_owner, view) => {
@@ -258,6 +261,16 @@ export async function createHarness(
       revealed.push(localPath)
     },
   })
+  const edits = new RemoteEdits({
+    sftp,
+    root: path.join(dir, 'edits'),
+    settleMs: 50,
+    openLocal: (localPath) => {
+      editor.opened.push(localPath)
+      return Promise.resolve(editor.works)
+    },
+  })
+  registerEditHandlers(router, { edits, ownerOf: (event) => event.sink })
 
   /** The system clipboard, in memory. */
   const clipboard = {
@@ -355,10 +368,13 @@ export async function createHarness(
     finishedTransfers,
     drags,
     revealed,
+    editor,
+    edits,
     sftp,
     invoke,
     call,
     close: async () => {
+      await edits.stopAll()
       sftp.stopAll()
       sessions.closeAll()
       await vaults.flush()

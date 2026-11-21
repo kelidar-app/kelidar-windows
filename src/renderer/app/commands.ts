@@ -6,6 +6,7 @@ import {
   askRename,
   copyPath,
   downloadSelected,
+  editSelected,
   FILE_KEYS,
   goUp,
   hostOfPane,
@@ -404,6 +405,14 @@ export const COMMANDS: readonly AppCommand[] = [
       useTransfersStore.getState().setExpanded(true)
     },
     () => onTerminalTab() && useTransfersStore.getState().transfers.length > 0,
+  ),
+  fileCommand(
+    'filesEdit',
+    FILE_KEYS.open,
+    editSelected,
+    (paneId) =>
+      selectedEntries(paneId).length === 1 &&
+      selectedEntries(paneId).every((entry) => entry.kind === 'file'),
   ),
   fileCommand('filesUpload', FILE_KEYS.upload, (paneId) => {
     void uploadPicked(paneId)

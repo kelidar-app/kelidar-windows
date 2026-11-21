@@ -1,12 +1,23 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { HostView } from '../../src/shared/hosts'
 import type { SessionOpenResponse, SessionState } from '../../src/shared/session'
-import type { LocalFile, SftpListResponse, TransferView } from '../../src/shared/sftp'
+import type { EditView, LocalFile, SftpListResponse, TransferView } from '../../src/shared/sftp'
 import { createHarness, FakeSink, waitFor, type Harness } from './helpers/harness'
 import { startDropProxy, startTestServer, type TestServer } from './helpers/ssh-server'
 
@@ -672,6 +683,110 @@ describe('files panel support', () => {
     await finished(h, view?.id ?? '')
     await h.call('transfer:reveal', { id: view?.id })
     expect(h.revealed).toEqual([path.join(pc, 'r.txt')])
+  })
+})
+
+function edits(h: Harness, id: string): EditView[] {
+  return h.sink.events.flatMap((e) =>
+    e.event === 'edit:update' && e.payload.id === id ? [e.payload] : [],
+  )
+}
+
+const exists = (file: string) =>
+  access(file).then(
+    () => true,
+    () => false,
+  )
+
+describe('edit with the default app', () => {
+  it('opens a private copy and uploads every save, keeping permissions', async () => {
+    const { h, home, sessionId, srv } = await connect()
+    await writeFile(path.join(home, 'nginx.conf'), 'worker_processes 1;')
+    srv.sftp.modes.set('/home/tester/nginx.conf', 0o640)
+    const view = await h.call<EditView>('edit:open', {
+      sessionId,
+      path: '/home/tester/nginx.conf',
+    })
+    expect(view).toMatchObject({ name: 'nginx.conf', state: 'watching' })
+    const local = h.editor.opened[0] ?? ''
+    expect(path.basename(local)).toBe('nginx.conf')
+    expect(path.relative(path.join(h.dir, 'edits'), local).startsWith('..')).toBe(false)
+    expect(await readFile(local, 'utf8')).toBe('worker_processes 1;')
+
+    await writeFile(local, 'worker_processes 4;')
+    await waitFor(() => edits(h, view.id).find((e) => e.savedAt !== undefined), { label: 'saved' })
+    expect(await readFile(path.join(home, 'nginx.conf'), 'utf8')).toBe('worker_processes 4;')
+    expect(srv.sftp.modes.get('/home/tester/nginx.conf')).toBe(0o640)
+    expect((await h.call<EditView[]>('edit:list')).map((e) => e.id)).toEqual([view.id])
+
+    // Opening it again brings the editor back; it is still one edit.
+    const again = await h.call<EditView>('edit:open', {
+      sessionId,
+      path: '/home/tester/nginx.conf',
+    })
+    expect(again.id).toBe(view.id)
+    expect(h.editor.opened).toHaveLength(2)
+
+    await h.call('edit:stop', { id: view.id })
+    expect(edits(h, view.id).at(-1)?.state).toBe('closed')
+    expect(await exists(path.dirname(local))).toBe(false)
+    expect(await h.call('edit:list')).toEqual([])
+  })
+
+  it('asks before replacing a file that changed on the server', async () => {
+    const { h, home, sessionId } = await connect()
+    const remote = path.join(home, 'app.env')
+    await writeFile(remote, 'A=1')
+    const view = await h.call<EditView>('edit:open', { sessionId, path: '/home/tester/app.env' })
+    const local = h.editor.opened[0] ?? ''
+    // Someone else changes it on the server.
+    await writeFile(remote, 'A=2 B=3')
+    await utimes(remote, new Date(), new Date(Date.now() + 5000))
+    await writeFile(local, 'A=9')
+    await waitFor(() => edits(h, view.id).find((e) => e.state === 'conflict'), {
+      label: 'conflict',
+    })
+    expect(await readFile(remote, 'utf8')).toBe('A=2 B=3')
+    await h.call('edit:upload', { id: view.id })
+    expect(await readFile(remote, 'utf8')).toBe('A=9')
+    expect(edits(h, view.id).at(-1)).toMatchObject({ state: 'watching' })
+  })
+
+  it('cleans up when the connection closes', async () => {
+    const { h, home, sessionId } = await connect()
+    await writeFile(path.join(home, 'notes.md'), '# notes')
+    const view = await h.call<EditView>('edit:open', { sessionId, path: '/home/tester/notes.md' })
+    const local = h.editor.opened[0] ?? ''
+    await h.call('session:close', { sessionId })
+    await waitFor(() => edits(h, view.id).find((e) => e.state === 'closed'), { label: 'closed' })
+    await eventually(async () => !(await exists(path.dirname(local))), 'local copy removed')
+  })
+
+  it('refuses folders, large files, and says when no editor opens', async () => {
+    const { h, home, sessionId } = await connect()
+    await mkdir(path.join(home, 'dir'))
+    const big = await open(path.join(home, 'huge.log'), 'w')
+    await big.truncate(51 * 1024 * 1024)
+    await big.close()
+    await writeFile(path.join(home, 'ok.txt'), 'ok')
+    expect(await h.invoke('edit:open', { sessionId, path: '/home/tester/dir' })).toEqual({
+      ok: false,
+      error: { code: 'SFTP_IS_DIRECTORY' },
+    })
+    expect(await h.invoke('edit:open', { sessionId, path: '/home/tester/huge.log' })).toEqual({
+      ok: false,
+      error: { code: 'EDIT_TOO_LARGE' },
+    })
+    h.editor.works = false
+    expect(await h.invoke('edit:open', { sessionId, path: '/home/tester/ok.txt' })).toEqual({
+      ok: false,
+      error: { code: 'EDIT_OPEN_FAILED' },
+    })
+    expect(await readdir(path.join(h.dir, 'edits'))).toEqual([])
+    expect(await h.invoke('edit:stop', { id: crypto.randomUUID() })).toEqual({
+      ok: false,
+      error: { code: 'EDIT_NOT_FOUND' },
+    })
   })
 })
 

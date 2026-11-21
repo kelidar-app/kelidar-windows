@@ -12,6 +12,7 @@ export const IPC_EVENTS = [
   'host:os',
   'update:status',
   'transfer:update',
+  'edit:update',
 ] as const
 
 export type IpcEvent = (typeof IPC_EVENTS)[number]

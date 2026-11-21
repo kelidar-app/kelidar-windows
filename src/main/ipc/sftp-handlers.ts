@@ -1,3 +1,4 @@
+import type { RemoteEdits } from '../sftp/remote-edit'
 import type { DownloadTarget, SftpService } from '../sftp/sftp-service'
 import type { EventSink } from '../ssh/event-sink'
 import type { InvokeEventLike, IpcRouter } from './router'
@@ -100,6 +101,39 @@ export function registerSftpHandlers<E extends InvokeEventLike>(
 
   router.handle('transfer:clear', (_payload, event) => {
     sftp.queue.clearFinished(deps.ownerOf(event))
+    return undefined
+  })
+}
+
+export interface EditHandlerDeps<E extends InvokeEventLike> {
+  edits: RemoteEdits
+  ownerOf: (event: E) => EventSink
+}
+
+export function registerEditHandlers<E extends InvokeEventLike>(
+  router: IpcRouter<E>,
+  deps: EditHandlerDeps<E>,
+): void {
+  const { edits } = deps
+
+  router.handle('edit:open', ({ sessionId, path }, event) =>
+    edits.open(deps.ownerOf(event), sessionId, path),
+  )
+
+  router.handle('edit:list', (_payload, event) => edits.list(deps.ownerOf(event)))
+
+  router.handle('edit:reopen', async ({ id }, event) => {
+    await edits.reopen(deps.ownerOf(event), id)
+    return undefined
+  })
+
+  router.handle('edit:upload', async ({ id }, event) => {
+    await edits.uploadAnyway(deps.ownerOf(event), id)
+    return undefined
+  })
+
+  router.handle('edit:stop', async ({ id }, event) => {
+    await edits.stop(deps.ownerOf(event), id)
     return undefined
   })
 }

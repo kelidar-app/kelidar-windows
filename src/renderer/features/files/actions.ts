@@ -1,6 +1,7 @@
 import type { ErrorCode } from '@shared/errors'
 import type { FileEntry, LocalFile } from '@shared/sftp'
 import { api } from '@renderer/lib/api'
+import { useEditsStore } from '@renderer/stores/edits'
 import { useFilesStore, type Folder } from '@renderer/stores/files'
 import { useHostsStore } from '@renderer/stores/hosts'
 import { showNotice } from '@renderer/stores/notice'
@@ -60,7 +61,7 @@ function fail(code: ErrorCode): Result {
   return { ok: false, code }
 }
 
-/** Enter on a row: a folder opens; a file downloads. */
+/** Enter on a row: a folder opens; a file opens in the user's editor. */
 export function openEntry(paneId: string, name: string): void {
   const folder = folderOf(paneId)
   const entry = folder?.entries.find((item) => item.name === name)
@@ -68,8 +69,33 @@ export function openEntry(paneId: string, name: string): void {
   if (isFolder(entry)) {
     void useFilesStore.getState().open(paneId, folder.sessionId, joinRemote(folder.path, name))
   } else {
-    void downloadNames(paneId, [name])
+    void editEntry(paneId, name)
   }
+}
+
+/**
+ * "Open in editor": main fetches the file to a private folder, opens it in
+ * the default app (Notepad for anything Windows would run) and uploads every
+ * save.
+ */
+export async function editEntry(paneId: string, name: string): Promise<void> {
+  const folder = folderOf(paneId)
+  if (folder?.path == null) return
+  const result = await api.invoke('edit:open', {
+    sessionId: folder.sessionId,
+    path: joinRemote(folder.path, name),
+  })
+  if (!result.ok) {
+    fail(result.error.code)
+    return
+  }
+  useEditsStore.getState().apply(result.data)
+}
+
+export function editSelected(paneId: string): void {
+  const files = selectedEntries(paneId).filter((entry) => !isFolder(entry))
+  const [first] = files
+  if (first !== undefined) void editEntry(paneId, first.name)
 }
 
 export function goTo(paneId: string, path: string | undefined): void {

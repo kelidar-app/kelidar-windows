@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { access, rename as renameLocal, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { Client, SFTPWrapper, Stats } from 'ssh2'
@@ -370,6 +371,38 @@ export class SftpService {
       local.push(target)
     }
     return local
+  }
+
+  // --- For "Edit with": one file at a time, outside the queue ------------------
+
+  connectionOf(owner: EventSink, sessionId: string): SshConnection {
+    return this.options.connectionOf(owner, sessionId)
+  }
+
+  /** File operations on a connection's browsing channel. */
+  async remoteFs(connection: SshConnection): Promise<RemoteFs> {
+    return new RemoteFs(await this.channel(connection, 'browse'))
+  }
+
+  /** Downloads one file (created or replaced) over the transfer channel. */
+  async fetchFile(connection: SshConnection, remotePath: string, localPath: string) {
+    const sftp = await this.channel(connection, 'transfer')
+    await downloadFile(sftp, remotePath, localPath, {
+      signal: new AbortController().signal,
+      onProgress: () => undefined,
+    })
+  }
+
+  /** Uploads one file over the existing one, keeping its permissions. */
+  async putFile(connection: SshConnection, localPath: string, remotePath: string) {
+    const sftp = await this.channel(connection, 'transfer')
+    await this.runUpload(
+      sftp,
+      { id: randomUUID(), signal: new AbortController().signal, progress: () => undefined },
+      localPath,
+      remotePath,
+      true,
+    )
   }
 
   /** The window is gone: its transfers stop and its file tokens are forgotten. */

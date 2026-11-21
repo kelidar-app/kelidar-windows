@@ -51,6 +51,9 @@ import { uiSettingsPatchSchema, uiSettingsSchema } from './settings'
 import { bookmarksSchema } from './remote-path'
 import {
   droppedFilesSchema,
+  editActionSchema,
+  editOpenRequestSchema,
+  editViewSchema,
   filesDragOutSchema,
   localFileSchema,
   sftpChmodRequestSchema,
@@ -63,6 +66,7 @@ import {
   transferIdSchema,
   transferUploadRequestSchema,
   transferViewSchema,
+  type EditView,
   type LocalFile,
   type TransferView,
 } from './sftp'
@@ -131,6 +135,34 @@ export const ipcContract = {
   'files:pickUpload': {
     request: noPayload,
     response: z.array(localFileSchema),
+  },
+  /**
+   * "Edit with the default app": main downloads the file to a private folder,
+   * opens it in the user's editor and uploads every save. Progress arrives
+   * as edit:update events.
+   */
+  'edit:open': {
+    request: editOpenRequestSchema,
+    response: editViewSchema,
+  },
+  'edit:list': {
+    request: noPayload,
+    response: z.array(editViewSchema),
+  },
+  /** Opens the local copy in the editor again. */
+  'edit:reopen': {
+    request: editActionSchema,
+    response: z.undefined(),
+  },
+  /** After a conflict: upload the local copy over the server's changed file. */
+  'edit:upload': {
+    request: editActionSchema,
+    response: z.undefined(),
+  },
+  /** Stops uploading saves and deletes the local copy. */
+  'edit:stop': {
+    request: editActionSchema,
+    response: z.undefined(),
   },
   /**
    * Dragging files out of the panel: main downloads them to a private
@@ -445,6 +477,8 @@ export interface IpcEventPayloads {
   'update:status': UpdateStatus
   /** A transfer was queued, made progress or finished. */
   'transfer:update': TransferView
+  /** A file open in a local editor was saved, uploaded, or stopped. */
+  'edit:update': EditView
 }
 export type IpcEventPayload<E extends IpcEvent> = IpcEventPayloads[E]
 

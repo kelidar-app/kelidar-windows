@@ -32,7 +32,7 @@ import { registerSecurityHandlers } from './ipc/security-handlers'
 import { registerUpdateHandlers } from './ipc/update-handlers'
 import { UpdateService } from './updates/update-service'
 import { registerSessionHandlers } from './ipc/session-handlers'
-import { registerSftpHandlers } from './ipc/sftp-handlers'
+import { registerEditHandlers, registerSftpHandlers } from './ipc/sftp-handlers'
 import { createSinkRegistry } from './ipc/web-contents-sink'
 import { createIpcRouter } from './ipc/router'
 import { createOriginMatcher, createSenderCheck } from './ipc/sender'
@@ -52,7 +52,9 @@ import { PromptBroker } from './ssh/prompts'
 import { quickConnectTarget } from './ssh/quick-target'
 import { SessionManager } from './ssh/session-manager'
 import { SftpService } from './sftp/sftp-service'
+import { RemoteEdits } from './sftp/remote-edit'
 import { Staging } from './sftp/staging'
+import { openForEditing } from './platform/open-file'
 import { DataTransfer } from './vault/data-transfer'
 import { EXPORT_EXTENSION } from './vault/export-file'
 import { runVaultSelfTest, VAULT_SELF_TEST_FLAG } from './vault/self-test'
@@ -234,7 +236,17 @@ async function start(): Promise<void> {
     connectionOf: (owner, sessionId) => sessions.connection(owner, sessionId),
   })
 
+  // Files open in a local editor: a private folder of their own, never swept by age.
+  const edits = new RemoteEdits({
+    sftp,
+    root: path.join(app.getPath('temp'), `${APP.protocolHost}-edit`),
+    openLocal: openForEditing,
+  })
+  // Copies left by a crash: the editors that had them are gone too.
+  void edits.stopAll()
+
   const sinkOf = createSinkRegistry((sink) => {
+    void edits.dropAllFor(sink)
     sftp.dropAllFor(sink)
     sessions.closeAllFor(sink)
   })
@@ -260,7 +272,12 @@ async function start(): Promise<void> {
   app.on('will-quit', (event) => {
     if (flushed) return
     event.preventDefault()
-    void Promise.allSettled([settings.flush(), vaults.flush(), staging.removeAll()]).finally(() => {
+    void Promise.allSettled([
+      settings.flush(),
+      vaults.flush(),
+      staging.removeAll(),
+      edits.stopAll(),
+    ]).finally(() => {
       flushed = true
       app.quit()
     })
@@ -447,6 +464,8 @@ async function start(): Promise<void> {
       shell.showItemInFolder(localPath)
     },
   })
+
+  registerEditHandlers(router, { edits, ownerOf: (event) => sinkOf(event.sender) })
 
   registerIpcHandlers(router, {
     settings,

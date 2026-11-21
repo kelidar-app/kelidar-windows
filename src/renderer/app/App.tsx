@@ -15,6 +15,7 @@ import { SettingsView } from '@renderer/features/settings/SettingsView'
 import { Workspace } from '@renderer/features/terminal/Workspace'
 import { PasteGuardDialog } from '@renderer/features/terminal/PasteGuardDialog'
 import { RestartDialog } from '@renderer/features/settings/RestartDialog'
+import { subscribeToEdits } from '@renderer/stores/edits'
 import { subscribeToHostOs } from '@renderer/stores/hosts'
 import { subscribeToUpdates } from '@renderer/stores/updates'
 import { subscribeToPrompts } from '@renderer/stores/prompts'
@@ -43,7 +44,9 @@ export function App() {
     const stopHostOs = subscribeToHostOs()
     const stopUpdates = subscribeToUpdates()
     const stopTransfers = startTransferEvents()
+    const stopEdits = subscribeToEdits()
     return () => {
+      stopEdits()
       stopTransfers()
       stopUpdates()
       stopPrompts()

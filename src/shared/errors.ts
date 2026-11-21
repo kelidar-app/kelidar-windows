@@ -88,6 +88,9 @@ export const ERROR_CODES = [
   'TRANSFER_NOT_FOUND',
   'TRANSFER_CONNECTION_CLOSED',
   'FILES_DRAG_TOO_LARGE',
+  'EDIT_TOO_LARGE',
+  'EDIT_OPEN_FAILED',
+  'EDIT_NOT_FOUND',
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]

@@ -128,6 +128,7 @@ export const COMMAND_IDS = [
   'installUpdate',
   'toggleFiles',
   'showTransfers',
+  'filesEdit',
   'filesUpload',
   'filesDownload',
   'filesNewFolder',
@@ -204,6 +205,7 @@ export const COMMAND_KEYS: Record<CommandId, readonly KeyCombo[]> = {
   toggleFiles: [{ code: 'Digit3' }],
   showTransfers: [{ code: 'Digit3', shift: true }],
   // File actions use keys in the file list (FILE_KEYS), shown as hints.
+  filesEdit: [],
   filesUpload: [],
   filesDownload: [],
   filesNewFolder: [],

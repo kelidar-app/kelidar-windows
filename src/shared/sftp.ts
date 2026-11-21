@@ -151,3 +151,38 @@ export const filesDragOutSchema = z.strictObject({
 export const droppedFilesSchema = z.strictObject({
   paths: z.array(z.string().min(1).max(32_767)).min(1).max(MAX_FILES_PER_REQUEST),
 })
+
+// --- Edit with a local app ---------------------------------------------------
+
+/** Files larger than this are downloaded, not opened for editing. */
+export const MAX_EDIT_BYTES = 50 * 1024 * 1024
+
+export const EDIT_STATES = [
+  /** Opened in the editor; every save is uploaded. */
+  'watching',
+  'uploading',
+  /** The file changed on the server since it was opened: the user decides. */
+  'conflict',
+  'failed',
+  /** Stopped (by the user, or the connection closed); the local copy is gone. */
+  'closed',
+] as const
+
+export const editViewSchema = z.object({
+  id: idSchema,
+  sessionId: idSchema,
+  name: z.string(),
+  remotePath: z.string(),
+  state: z.enum(EDIT_STATES),
+  /** When the last save reached the server. */
+  savedAt: z.number().optional(),
+  error: z.enum(ERROR_CODES).optional(),
+})
+export type EditView = z.infer<typeof editViewSchema>
+
+export const editOpenRequestSchema = z.strictObject({
+  sessionId: idSchema,
+  path: remotePathSchema,
+})
+
+export const editActionSchema = z.strictObject({ id: idSchema })

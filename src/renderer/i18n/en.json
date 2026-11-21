@@ -189,7 +189,10 @@
     "LOCAL_WRITE_FAILED": "The file could not be saved on this computer. Check that the folder exists, the disk has free space and you may write there, then try again.",
     "TRANSFER_NOT_FOUND": "This transfer is no longer in the list.",
     "TRANSFER_CONNECTION_CLOSED": "The transfer stopped because its connection was closed. Connect to the server again and start the transfer again.",
-    "FILES_DRAG_TOO_LARGE": "Files over 64 MB can't be dragged out. Use Download instead; it shows progress and can be cancelled."
+    "FILES_DRAG_TOO_LARGE": "Files over 64 MB can't be dragged out. Use Download instead; it shows progress and can be cancelled.",
+    "EDIT_TOO_LARGE": "Files over 50 MB can't be opened in an editor from here. Download the file instead.",
+    "EDIT_OPEN_FAILED": "Windows could not open the file in an editor. Choose a default app for this file type in Windows Settings, or download the file instead.",
+    "EDIT_NOT_FOUND": "This file is no longer open for editing. Open it again from the files panel."
   },
   "common": {
     "save": "Save",
@@ -490,7 +493,8 @@
     "filesUp": "Go to the parent folder",
     "filesBookmark": "Bookmark this folder",
     "filesGoTo": "Go to a path",
-    "filesCopyPath": "Copy the path"
+    "filesCopyPath": "Copy the path",
+    "filesEdit": "Open the selected file in your editor"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -901,6 +905,18 @@
       "uploaded": "Upload finished",
       "downloaded": "Download finished",
       "failed": "Transfer failed"
+    },
+    "edit": {
+      "title": "Open in your editor",
+      "open": "Open in editor",
+      "watching": "Every save is uploaded to the server.",
+      "uploading": "Uploading your changes…",
+      "saved": "Saved to the server at {{time}}.",
+      "conflict": "The file changed on the server after you opened it, so your save was not uploaded. Upload yours to replace it, or close this and open the file again.",
+      "failed": "Your changes could not be uploaded.",
+      "uploadMine": "Upload mine",
+      "reopen": "Open {{name}} in the editor again",
+      "stop": "Stop editing {{name}}"
     }
   }
 }

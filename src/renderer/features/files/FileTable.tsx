@@ -4,6 +4,7 @@ import {
   Copy,
   Download,
   File,
+  FilePen,
   FileSymlink,
   Folder,
   FolderOpen,
@@ -37,6 +38,7 @@ import {
   copyPath,
   downloadSelected,
   dragOut,
+  editSelected,
   FILE_KEYS,
   goUp,
   openEntry,
@@ -266,6 +268,16 @@ export function FileTable({ paneId, folder }: { paneId: string; folder: FolderSt
               },
             ]
           : []),
+        {
+          id: 'edit',
+          label: t('files.edit.open'),
+          icon: FilePen,
+          shortcut: onlyFolder ? undefined : FILE_KEYS.open,
+          disabled: selectedFiles.length !== 1,
+          onSelect: () => {
+            editSelected(paneId)
+          },
+        },
         {
           id: 'download',
           label: t('files.download'),

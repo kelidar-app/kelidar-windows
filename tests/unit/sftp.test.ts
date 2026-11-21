@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AppError } from '../../src/main/ipc/app-error'
+import { editorFor } from '../../src/main/platform/editor-choice'
 import { uniqueLocalPath, windowsSafeName } from '../../src/main/platform/file-names'
 import { mapLocalReadError, mapSftpError } from '../../src/main/sftp/errors'
 import { Pacer } from '../../src/main/sftp/pacer'
@@ -102,6 +103,27 @@ describe('Windows file names', () => {
     expect(await pick('b.txt')).toBe(path.join('C:\\d', 'b.txt'))
     taken.add(path.join('C:\\d', '.bashrc'))
     expect(await pick('.bashrc')).toBe(path.join('C:\\d', '.bashrc (2)'))
+  })
+})
+
+describe('opening a fetched file', () => {
+  it('never lets a file from a server start a program', () => {
+    for (const name of [
+      'setup.exe',
+      'run.BAT',
+      'x.ps1',
+      'deploy.sh',
+      'tool.py',
+      'a.lnk',
+      'k.reg',
+    ]) {
+      expect(editorFor(`C:/t/${name}`), name).toBe('notepad')
+    }
+    expect(editorFor('C:/t/.bashrc')).toBe('notepad')
+    expect(editorFor('C:/t/Dockerfile')).toBe('notepad')
+    expect(editorFor('C:/t/nginx.conf')).toBe('default')
+    expect(editorFor('C:/t/photo.png')).toBe('default')
+    expect(editorFor('C:/t/report.md')).toBe('default')
   })
 })
 

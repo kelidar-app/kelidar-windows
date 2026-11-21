@@ -46,6 +46,7 @@ import {
 import { draggingFiles } from './drag'
 import { FileTable } from './FileTable'
 import { crumbs, resolveTyped } from './remote-paths'
+import { EditsList } from './EditsList'
 import { TransfersList } from './TransfersList'
 
 const label = (text: string, shortcut: string): string => `${text} (${shortcut})`
@@ -156,6 +157,7 @@ export function FilesPanel({ tab }: { tab: TerminalTab }) {
           </div>
         </>
       )}
+      <EditsList />
       <TransfersList />
       {dropping && (
         <div
