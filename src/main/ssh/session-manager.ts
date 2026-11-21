@@ -17,6 +17,7 @@ import {
   type Credential,
   type UsedCredential,
 } from './auth'
+import type { ConnectionState, SshConnection } from './connection'
 import { mapConnectionError } from './errors'
 import type { EventSink } from './event-sink'
 import { describeHostKey, type KnownHosts } from './host-keys'
@@ -235,6 +236,19 @@ class Link {
   forgetWhenReady = false
   /** The sudo hotkey can still type the sign-in password (read again from the vault). */
   sudoFillable = false
+  private readonly watchers = new Set<(state: ConnectionState) => void>()
+  /** What SFTP and tunnels see of this connection. */
+  readonly handle: SshConnection = {
+    id: this.id,
+    state: () => this.state,
+    client: () => (this.state === 'ready' ? this.client : undefined),
+    watch: (listener) => {
+      this.watchers.add(listener)
+      return () => {
+        this.watchers.delete(listener)
+      }
+    },
+  }
 
   constructor(
     readonly owner: EventSink,
@@ -263,6 +277,19 @@ class Link {
 
   liveSessions(): Session[] {
     return [...this.sessions].filter((session) => !FINAL_STATES.has(session.state))
+  }
+
+  /** Tells SFTP and tunnels about a state change. A failing watcher never breaks the link. */
+  notify(): void {
+    const state = this.state
+    for (const watcher of [...this.watchers]) {
+      try {
+        watcher(state)
+      } catch {
+        // Watchers handle their own errors.
+      }
+    }
+    if (state === 'closed') this.watchers.clear()
   }
 }
 
@@ -547,6 +574,13 @@ export class SessionManager {
 
   target(owner: EventSink, sessionId: string): ConnectTarget {
     return this.owned(owner, sessionId).link.target
+  }
+
+  /** The connection behind a tab, for SFTP and tunnels. Never for runCommand's links. */
+  connection(owner: EventSink, sessionId: string): SshConnection {
+    const link = this.owned(owner, sessionId).link
+    if (link.strict || link.state === 'closed') throw new AppError('SESSION_NOT_FOUND')
+    return link.handle
   }
 
   private owned(owner: EventSink, sessionId: string): Session {
@@ -886,6 +920,7 @@ export class SessionManager {
     })
     for (const session of link.liveSessions()) this.openChannel(session, client)
     this.probeOs(link, client)
+    link.notify()
   }
 
   /** Reads /etc/os-release over its own channel; the terminal never sees it. */
@@ -973,7 +1008,9 @@ export class SessionManager {
 
   private scheduleReconnect(link: Link): void {
     this.endClients(link)
+    const wasReconnecting = link.state === 'reconnecting'
     link.state = 'reconnecting'
+    if (!wasReconnecting) link.notify()
     link.attempt += 1
     const delays = this.timing.reconnectDelaysMs
     const delay = delays[Math.min(link.attempt - 1, delays.length - 1)] ?? 30_000
@@ -1011,6 +1048,7 @@ export class SessionManager {
     this.options.prompts.cancelSession(link.id)
     link.client = undefined
     this.endClients(link)
+    link.notify()
   }
 
   private endClients(link: Link): void {

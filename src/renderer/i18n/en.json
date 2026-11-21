@@ -167,7 +167,22 @@
     "IMPORT_EXPIRED": "This import was open too long and has been closed. Start it again.",
     "UPDATE_CHECK_FAILED": "Could not check for updates. Check the internet connection, then choose Check for updates again.",
     "UPDATE_DOWNLOAD_FAILED": "The update could not be downloaded. Check the internet connection and free disk space, then choose Check for updates again.",
-    "UPDATE_NOT_READY": "No update is ready to install yet. Wait until it has downloaded, then try again."
+    "UPDATE_NOT_READY": "No update is ready to install yet. Wait until it has downloaded, then try again.",
+    "SFTP_UNAVAILABLE": "This server does not offer file access (SFTP). Ask its administrator to enable the SFTP subsystem in sshd_config, or copy files from the terminal.",
+    "SFTP_NOT_CONNECTED": "The connection to this server is down. Wait until the tab has reconnected, then try again.",
+    "SFTP_NOT_FOUND": "This file or folder no longer exists on the server. Refresh the list and try again.",
+    "SFTP_PERMISSION_DENIED": "The server refused access to this file or folder. Check its permissions, or sign in as a user who may change it.",
+    "SFTP_EXISTS": "A file or folder with this name is already here. Choose another name, or delete the existing one first.",
+    "SFTP_IS_DIRECTORY": "This is a folder. Folders can't be downloaded or opened as a file; open the folder and pick its files instead.",
+    "SFTP_NOT_A_DIRECTORY": "This path is not a folder on the server. Check the path and try again.",
+    "SFTP_TOO_MANY_ITEMS": "This folder holds too many items to delete from here. Delete it in the terminal instead (for example with rm -r).",
+    "SFTP_FAILED": "The server could not finish the file operation. It may be out of disk space, or the file may be in use. Try again.",
+    "LOCAL_FILE_UNREADABLE": "A file on this computer could not be read. Check that it still exists and is not locked by another program, then choose it again.",
+    "LOCAL_FILE_EXPIRED": "The file you chose is no longer available to {{appName}}. Choose or drop it again.",
+    "LOCAL_NOT_A_FILE": "Only files can be uploaded, not folders. Open the folder and choose the files inside it.",
+    "LOCAL_WRITE_FAILED": "The file could not be saved on this computer. Check that the folder exists, the disk has free space and you may write there, then try again.",
+    "TRANSFER_NOT_FOUND": "This transfer is no longer in the list.",
+    "TRANSFER_CONNECTION_CLOSED": "The transfer stopped because its connection was closed. Connect to the server again and start the transfer again."
   },
   "common": {
     "save": "Save",

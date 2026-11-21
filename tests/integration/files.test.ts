@@ -1,0 +1,637 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { HostView } from '../../src/shared/hosts'
+import type { SessionOpenResponse, SessionState } from '../../src/shared/session'
+import type { LocalFile, SftpListResponse, TransferView } from '../../src/shared/sftp'
+import { createHarness, FakeSink, waitFor, type Harness } from './helpers/harness'
+import { startDropProxy, startTestServer, type TestServer } from './helpers/ssh-server'
+
+const PASSWORD = 'pw-Files-5521-secret'
+
+const cleanups: (() => Promise<void>)[] = []
+afterEach(async () => {
+  while (cleanups.length > 0) await cleanups.pop()?.()
+})
+
+async function tempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), prefix))
+  cleanups.push(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+  return dir
+}
+
+interface Setup {
+  h: Harness
+  srv: TestServer
+  /** The server's "/" on disk. */
+  root: string
+  /** The user's home folder on disk. */
+  home: string
+  /** A folder on "this computer". */
+  pc: string
+  sessionId: string
+}
+
+function trustAll(h: Harness): void {
+  const answered = new Set<string>()
+  const timer = setInterval(() => {
+    for (const prompt of h.sink.prompts()) {
+      if (prompt.kind !== 'hostKey' || answered.has(prompt.promptId)) continue
+      answered.add(prompt.promptId)
+      void h.call('prompt:answer', {
+        promptId: prompt.promptId,
+        answer: { kind: 'hostKey', trust: true },
+      })
+    }
+  }, 5)
+  cleanups.push(() => {
+    clearInterval(timer)
+    return Promise.resolve()
+  })
+}
+
+function settled(h: Harness, sessionId: string, wanted: SessionState[] = ['ready', 'error']) {
+  return waitFor(() => h.sink.states(sessionId).find((s) => wanted.includes(s.state)), {
+    label: `state ${wanted.join('/')}`,
+  })
+}
+
+async function connect(
+  options: {
+    sftp?: boolean
+    latencyMs?: number
+    viaDropProxy?: boolean
+    harness?: Parameters<typeof createHarness>[0]
+  } = {},
+): Promise<Setup & { relay?: Awaited<ReturnType<typeof startDropProxy>> }> {
+  const root = await tempDir('kelidar-sftp-root-')
+  const pc = await tempDir('kelidar-sftp-pc-')
+  const h = await createHarness(options.harness)
+  cleanups.push(h.close)
+  const srv = await startTestServer({
+    password: PASSWORD,
+    ...(options.sftp === false ? {} : { sftpRoot: root }),
+    ...(options.latencyMs === undefined ? {} : { sftpLatencyMs: options.latencyMs }),
+  })
+  cleanups.push(srv.close)
+  let port = srv.port
+  let relay: Awaited<ReturnType<typeof startDropProxy>> | undefined
+  if (options.viaDropProxy === true) {
+    relay = await startDropProxy(srv.port)
+    cleanups.push(relay.close)
+    port = relay.port
+  }
+  trustAll(h)
+  const host = await h.call<HostView>('hosts:save', {
+    name: 'files',
+    address: '127.0.0.1',
+    port,
+    username: 'tester',
+    auth: { type: 'password', password: PASSWORD },
+  })
+  const { sessionId } = await h.call<SessionOpenResponse>('session:open', {
+    hostId: host.id,
+    cols: 80,
+    rows: 24,
+  })
+  expect(await settled(h, sessionId)).toMatchObject({ state: 'ready' })
+  return {
+    h,
+    srv,
+    root,
+    home: path.join(root, 'home', 'tester'),
+    pc,
+    sessionId,
+    ...(relay === undefined ? {} : { relay }),
+  }
+}
+
+function transfers(h: Harness, sink: FakeSink = h.sink): Map<string, TransferView[]> {
+  const byId = new Map<string, TransferView[]>()
+  for (const event of sink.events) {
+    if (event.event !== 'transfer:update') continue
+    const list = byId.get(event.payload.id) ?? []
+    list.push(event.payload)
+    byId.set(event.payload.id, list)
+  }
+  return byId
+}
+
+function finished(h: Harness, id: string) {
+  return waitFor(
+    () => {
+      const last = transfers(h).get(id)?.at(-1)
+      return last !== undefined && ['done', 'failed', 'cancelled'].includes(last.state)
+        ? last
+        : undefined
+    },
+    { label: `transfer ${id.slice(0, 8)} finished`, timeout: 60_000 },
+  )
+}
+
+async function pick(h: Harness, files: string[]): Promise<LocalFile[]> {
+  h.fileDialogs.uploadFiles = files
+  return h.call<LocalFile[]>('files:pickUpload')
+}
+
+async function eventually(check: () => Promise<boolean>, label: string): Promise<void> {
+  const start = Date.now()
+  while (!(await check())) {
+    if (Date.now() - start > 10_000) throw new Error(`Timed out waiting for ${label}`)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}
+
+const sha256 = async (file: string): Promise<string> =>
+  createHash('sha256')
+    .update(await readFile(file))
+    .digest('hex')
+
+describe('SFTP file operations', () => {
+  it('lists the home folder and creates, renames, chmods and deletes', async () => {
+    const { h, home, sessionId, srv } = await connect()
+    await writeFile(path.join(home, 'notes.txt'), 'hello')
+    await mkdir(path.join(home, 'logs', 'old'), { recursive: true })
+    await writeFile(path.join(home, 'logs', 'old', 'a.log'), 'a')
+    await writeFile(path.join(home, 'logs', 'b.log'), 'b')
+
+    const listing = await h.call<SftpListResponse>('sftp:list', { sessionId })
+    expect(listing.path).toBe('/home/tester')
+    expect(listing.omitted).toBe(0)
+    const names = listing.entries.map((e) => [e.name, e.kind, e.mode]).sort()
+    expect(names).toEqual([
+      ['logs', 'directory', 0o755],
+      ['notes.txt', 'file', 0o644],
+    ])
+    expect(listing.entries.find((e) => e.name === 'notes.txt')?.size).toBe(5)
+
+    await h.call('sftp:mkdir', { sessionId, path: '/home/tester/new' })
+    expect((await stat(path.join(home, 'new'))).isDirectory()).toBe(true)
+    expect(await h.invoke('sftp:mkdir', { sessionId, path: '/home/tester/new' })).toEqual({
+      ok: false,
+      error: { code: 'SFTP_EXISTS' },
+    })
+
+    expect(
+      await h.invoke('sftp:rename', {
+        sessionId,
+        from: '/home/tester/notes.txt',
+        to: '/home/tester/new',
+      }),
+    ).toEqual({ ok: false, error: { code: 'SFTP_EXISTS' } })
+    await h.call('sftp:rename', {
+      sessionId,
+      from: '/home/tester/notes.txt',
+      to: '/home/tester/readme.txt',
+    })
+    expect(await readFile(path.join(home, 'readme.txt'), 'utf8')).toBe('hello')
+
+    await h.call('sftp:chmod', { sessionId, path: '/home/tester/readme.txt', mode: 0o600 })
+    expect(srv.sftp.modes.get('/home/tester/readme.txt')).toBe(0o600)
+    const described = await h.call<{ mode: number; kind: string }>('sftp:stat', {
+      sessionId,
+      path: '/home/tester/readme.txt',
+    })
+    expect(described).toMatchObject({ kind: 'file', mode: 0o600, path: '/home/tester/readme.txt' })
+
+    await h.call('sftp:delete', { sessionId, path: '/home/tester/logs' })
+    await h.call('sftp:delete', { sessionId, path: '/home/tester/readme.txt' })
+    expect((await readdir(home)).sort()).toEqual(['new'])
+  })
+
+  it('reports missing paths, files listed as folders and the root as undeletable', async () => {
+    const { h, home, sessionId } = await connect()
+    await writeFile(path.join(home, 'file.txt'), 'x')
+    expect(await h.invoke('sftp:list', { sessionId, path: '/home/tester/nope' })).toEqual({
+      ok: false,
+      error: { code: 'SFTP_NOT_FOUND' },
+    })
+    expect(await h.invoke('sftp:list', { sessionId, path: '/home/tester/file.txt' })).toEqual({
+      ok: false,
+      error: { code: 'SFTP_NOT_A_DIRECTORY' },
+    })
+    expect(await h.invoke('sftp:delete', { sessionId, path: '/' })).toEqual({
+      ok: false,
+      error: { code: 'SFTP_PERMISSION_DENIED' },
+    })
+    // Relative paths and NUL bytes never reach the server.
+    expect(await h.invoke('sftp:list', { sessionId, path: 'home' })).toEqual({
+      ok: false,
+      error: { code: 'IPC_INVALID_PAYLOAD' },
+    })
+    expect(await h.invoke('sftp:delete', { sessionId, path: '/a\0b' })).toEqual({
+      ok: false,
+      error: { code: 'IPC_INVALID_PAYLOAD' },
+    })
+  })
+
+  it('says so when the server has no SFTP', async () => {
+    const { h, sessionId } = await connect({ sftp: false })
+    expect(await h.invoke('sftp:list', { sessionId })).toEqual({
+      ok: false,
+      error: { code: 'SFTP_UNAVAILABLE' },
+    })
+  })
+
+  it('only serves the window that owns the tab', async () => {
+    const { h, sessionId } = await connect()
+    const other = new FakeSink(2)
+    expect(await h.invoke('sftp:list', { sessionId }, other)).toEqual({
+      ok: false,
+      error: { code: 'SESSION_NOT_FOUND' },
+    })
+  })
+})
+
+describe('transfers', () => {
+  it('uploads and downloads with matching checksums, two at a time', async () => {
+    const { h, home, pc, sessionId } = await connect()
+    const sources: string[] = []
+    for (const [index, size] of [3 * 1024 * 1024 + 17, 1024 * 1024, 0, 700_001].entries()) {
+      const file = path.join(pc, `file-${String(index)}.bin`)
+      await writeFile(file, randomBytes(size))
+      sources.push(file)
+    }
+    const files = await pick(h, sources)
+    expect(files.map((f) => f.name)).toEqual(sources.map((s) => path.basename(s)))
+
+    const queued = await h.call<TransferView[]>('transfer:upload', {
+      sessionId,
+      remoteDir: '/home/tester',
+      files: files.map((f) => f.token),
+      overwrite: false,
+    })
+    expect(queued).toHaveLength(4)
+    for (const view of queued) expect(await finished(h, view.id)).toMatchObject({ state: 'done' })
+
+    // Never more than two running at once.
+    let running = 0
+    let most = 0
+    const states = new Map<string, string>()
+    for (const event of h.sink.events) {
+      if (event.event !== 'transfer:update') continue
+      const before = states.get(event.payload.id)
+      states.set(event.payload.id, event.payload.state)
+      if (before !== 'running' && event.payload.state === 'running') running++
+      if (before === 'running' && event.payload.state !== 'running') running--
+      most = Math.max(most, running)
+    }
+    expect(most).toBe(2)
+
+    for (const source of sources) {
+      expect(await sha256(path.join(home, path.basename(source)))).toBe(await sha256(source))
+    }
+    // No partial files are left behind.
+    expect((await readdir(home)).filter((name) => name.includes('kelidar-part'))).toEqual([])
+
+    // And back: several files go into a folder, keeping their names.
+    const back = path.join(pc, 'back')
+    await mkdir(back)
+    h.fileDialogs.downloadTarget = { kind: 'folder', path: back }
+    const downloads = await h.call<TransferView[]>('transfer:download', {
+      sessionId,
+      paths: sources.map((s) => `/home/tester/${path.basename(s)}`),
+    })
+    expect(h.fileDialogs.suggestedName).toBeUndefined()
+    for (const view of downloads) {
+      expect(await finished(h, view.id)).toMatchObject({ state: 'done' })
+    }
+    for (const source of sources) {
+      expect(await sha256(path.join(back, path.basename(source)))).toBe(await sha256(source))
+    }
+    expect((await readdir(back)).filter((name) => name.includes('kelidar-part'))).toEqual([])
+
+    const list = await h.call<TransferView[]>('transfer:list')
+    expect(list).toHaveLength(8)
+    expect(list.every((view) => view.state === 'done')).toBe(true)
+    await h.call('transfer:clear')
+    expect(await h.call<TransferView[]>('transfer:list')).toEqual([])
+  })
+
+  it('reports progress while it runs', async () => {
+    const { h, pc, sessionId } = await connect({ latencyMs: 2 })
+    const file = path.join(pc, 'big.bin')
+    await writeFile(file, randomBytes(8 * 1024 * 1024))
+    const [token] = await pick(h, [file])
+    const [view] = await h.call<TransferView[]>('transfer:upload', {
+      sessionId,
+      remoteDir: '/home/tester',
+      files: [token?.token],
+      overwrite: false,
+    })
+    if (view === undefined) throw new Error('nothing queued')
+    expect(await finished(h, view.id)).toMatchObject({ state: 'done', bytes: 8 * 1024 * 1024 })
+    const updates = transfers(h).get(view.id) ?? []
+    const progress = updates.filter((u) => u.state === 'running' && u.bytes > 0)
+    expect(progress.length).toBeGreaterThan(1)
+    expect(progress.every((u) => u.size === 8 * 1024 * 1024)).toBe(true)
+  })
+
+  it('downloads one file to the name chosen in the save dialog', async () => {
+    const { h, home, pc, sessionId } = await connect()
+    await writeFile(path.join(home, 'report:2026?.txt'), 'quarterly')
+    const target = path.join(pc, 'saved.txt')
+    await writeFile(target, 'old content')
+    h.fileDialogs.downloadTarget = { kind: 'file', path: target }
+    const [view] = await h.call<TransferView[]>('transfer:download', {
+      sessionId,
+      paths: ['/home/tester/report:2026?.txt'],
+    })
+    // The suggested name is safe for Windows.
+    expect(h.fileDialogs.suggestedName).toBe('report_2026_.txt')
+    expect(await finished(h, view?.id ?? '')).toMatchObject({ state: 'done', localPath: target })
+    expect(await readFile(target, 'utf8')).toBe('quarterly')
+  })
+
+  it('gives a new name instead of replacing a file in the download folder', async () => {
+    const { h, home, pc, sessionId } = await connect()
+    await writeFile(path.join(home, 'a.txt'), 'remote a')
+    await writeFile(path.join(home, 'b.txt'), 'remote b')
+    await writeFile(path.join(pc, 'a.txt'), 'local a')
+    h.fileDialogs.downloadTarget = { kind: 'folder', path: pc }
+    const views = await h.call<TransferView[]>('transfer:download', {
+      sessionId,
+      paths: ['/home/tester/a.txt', '/home/tester/b.txt'],
+    })
+    for (const view of views) await finished(h, view.id)
+    expect(await readFile(path.join(pc, 'a.txt'), 'utf8')).toBe('local a')
+    expect(await readFile(path.join(pc, 'a (2).txt'), 'utf8')).toBe('remote a')
+    expect(await readFile(path.join(pc, 'b.txt'), 'utf8')).toBe('remote b')
+  })
+
+  it('queues nothing when the dialog is cancelled, and refuses folders', async () => {
+    const { h, home, sessionId } = await connect()
+    await writeFile(path.join(home, 'a.txt'), 'a')
+    await mkdir(path.join(home, 'dir'))
+    h.fileDialogs.downloadTarget = null
+    expect(await h.call('transfer:download', { sessionId, paths: ['/home/tester/a.txt'] })).toEqual(
+      [],
+    )
+    h.fileDialogs.uploadFiles = null
+    expect(await h.call('files:pickUpload')).toEqual([])
+    expect(await h.invoke('transfer:download', { sessionId, paths: ['/home/tester/dir'] })).toEqual(
+      { ok: false, error: { code: 'SFTP_IS_DIRECTORY' } },
+    )
+    expect(await h.call('transfer:list')).toEqual([])
+  })
+
+  it('refuses to replace a file unless asked, keeps its permissions when asked', async () => {
+    const { h, home, pc, sessionId, srv } = await connect()
+    await writeFile(path.join(home, 'deploy.sh'), 'old')
+    srv.sftp.modes.set('/home/tester/deploy.sh', 0o750)
+    const local = path.join(pc, 'deploy.sh')
+    await writeFile(local, 'new version')
+    const [file] = await pick(h, [local])
+    const upload = (overwrite: boolean) =>
+      h.call<TransferView[]>('transfer:upload', {
+        sessionId,
+        remoteDir: '/home/tester',
+        files: [file?.token],
+        overwrite,
+      })
+
+    const [refused] = await upload(false)
+    expect(await finished(h, refused?.id ?? '')).toMatchObject({
+      state: 'failed',
+      error: 'SFTP_EXISTS',
+    })
+    expect(await readFile(path.join(home, 'deploy.sh'), 'utf8')).toBe('old')
+
+    const [replaced] = await upload(true)
+    expect(await finished(h, replaced?.id ?? '')).toMatchObject({ state: 'done' })
+    expect(await readFile(path.join(home, 'deploy.sh'), 'utf8')).toBe('new version')
+    expect(srv.sftp.modes.get('/home/tester/deploy.sh')).toBe(0o750)
+  })
+
+  it('cancels a running transfer without leaving a partial file, and retries it', async () => {
+    const { h, home, pc, sessionId } = await connect({ latencyMs: 5 })
+    const local = path.join(pc, 'large.bin')
+    await writeFile(local, randomBytes(16 * 1024 * 1024))
+    const [file] = await pick(h, [local])
+    const [view] = await h.call<TransferView[]>('transfer:upload', {
+      sessionId,
+      remoteDir: '/home/tester',
+      files: [file?.token],
+      overwrite: false,
+    })
+    const id = view?.id ?? ''
+    await waitFor(
+      () =>
+        transfers(h)
+          .get(id)
+          ?.some((u) => u.state === 'running' && u.bytes > 0),
+      {
+        label: 'some progress',
+      },
+    )
+    await h.call('transfer:cancel', { id })
+    expect(await finished(h, id)).toMatchObject({ state: 'cancelled' })
+    await eventually(async () => (await readdir(home)).length === 0, 'partial file removed')
+
+    const before = transfers(h).get(id)?.length ?? 0
+    await h.call('transfer:retry', { id })
+    await waitFor(() => (transfers(h).get(id)?.length ?? 0) > before, { label: 'requeued' })
+    expect(await finished(h, id)).toMatchObject({ state: 'done' })
+    expect(await sha256(path.join(home, 'large.bin'))).toBe(await sha256(local))
+    expect(await h.invoke('transfer:cancel', { id: crypto.randomUUID() })).toEqual({
+      ok: false,
+      error: { code: 'TRANSFER_NOT_FOUND' },
+    })
+  })
+
+  it('uploads only files the user chose, in the window that chose them', async () => {
+    const { h, pc, sessionId } = await connect()
+    const local = path.join(pc, 'mine.txt')
+    await writeFile(local, 'x')
+    const [file] = await pick(h, [local])
+    expect(
+      await h.invoke('transfer:upload', {
+        sessionId,
+        remoteDir: '/home/tester',
+        files: [crypto.randomUUID()],
+        overwrite: false,
+      }),
+    ).toEqual({ ok: false, error: { code: 'LOCAL_FILE_EXPIRED' } })
+    // Another window can't use this window's token (or its tab).
+    const other = new FakeSink(2)
+    expect(
+      await h.invoke(
+        'transfer:upload',
+        { sessionId, remoteDir: '/home/tester', files: [file?.token], overwrite: false },
+        other,
+      ),
+    ).toEqual({ ok: false, error: { code: 'SESSION_NOT_FOUND' } })
+    // A folder can't be chosen.
+    h.fileDialogs.uploadFiles = [pc]
+    expect(await h.invoke('files:pickUpload')).toEqual({
+      ok: false,
+      error: { code: 'LOCAL_NOT_A_FILE' },
+    })
+  })
+
+  it('keeps the terminal responsive while a large upload runs', async () => {
+    const { h, pc, sessionId, srv } = await connect()
+    const local = path.join(pc, 'big.bin')
+    await writeFile(local, randomBytes(48 * 1024 * 1024))
+    const [file] = await pick(h, [local])
+    const [view] = await h.call<TransferView[]>('transfer:upload', {
+      sessionId,
+      remoteDir: '/home/tester',
+      files: [file?.token],
+      overwrite: false,
+    })
+    const id = view?.id ?? ''
+    await waitFor(
+      () =>
+        transfers(h)
+          .get(id)
+          ?.some((u) => u.bytes > 0),
+      { label: 'started' },
+    )
+    const slowest: number[] = []
+    for (let i = 0; i < 5; i++) {
+      const marker = `ping${String(i)}`
+      const sent = Date.now()
+      await h.call('session:input', { sessionId, data: marker })
+      await waitFor(() => h.sink.output(sessionId).includes(marker), { label: 'echo' })
+      slowest.push(Date.now() - sent)
+    }
+    expect(srv.received.join('')).toContain('ping4')
+    expect(Math.max(...slowest)).toBeLessThan(1000)
+    expect(await finished(h, id)).toMatchObject({ state: 'done' })
+  })
+
+  it('waits through a dropped connection and finishes after the reconnect', async () => {
+    const { h, home, pc, sessionId, relay } = await connect({
+      viaDropProxy: true,
+      latencyMs: 2,
+      harness: {
+        timing: {
+          keepaliveIntervalMs: 100,
+          keepaliveCountMax: 2,
+          readyTimeoutMs: 1000,
+          reconnectDelaysMs: [50, 100],
+        },
+      },
+    })
+    if (relay === undefined) throw new Error('no relay')
+    const local = path.join(pc, 'drop.bin')
+    await writeFile(local, randomBytes(12 * 1024 * 1024))
+    const [file] = await pick(h, [local])
+    const [view] = await h.call<TransferView[]>('transfer:upload', {
+      sessionId,
+      remoteDir: '/home/tester',
+      files: [file?.token],
+      overwrite: false,
+    })
+    const id = view?.id ?? ''
+    await waitFor(
+      () =>
+        transfers(h)
+          .get(id)
+          ?.some((u) => u.bytes > 0),
+      { label: 'started' },
+    )
+    relay.drop()
+    await waitFor(
+      () =>
+        transfers(h)
+          .get(id)
+          ?.some((u) => u.state === 'waiting'),
+      {
+        label: 'waiting',
+      },
+    )
+    relay.restore()
+    expect(await finished(h, id)).toMatchObject({ state: 'done' })
+    expect(await sha256(path.join(home, 'drop.bin'))).toBe(await sha256(local))
+  })
+
+  it('fails with a clear code when the tab closes mid-transfer', async () => {
+    const { h, pc, sessionId } = await connect({ latencyMs: 5 })
+    const local = path.join(pc, 'closing.bin')
+    await writeFile(local, randomBytes(16 * 1024 * 1024))
+    const [file] = await pick(h, [local])
+    const [view] = await h.call<TransferView[]>('transfer:upload', {
+      sessionId,
+      remoteDir: '/home/tester',
+      files: [file?.token],
+      overwrite: false,
+    })
+    const id = view?.id ?? ''
+    await waitFor(
+      () =>
+        transfers(h)
+          .get(id)
+          ?.some((u) => u.bytes > 0),
+      { label: 'started' },
+    )
+    await h.call('session:close', { sessionId })
+    expect(await finished(h, id)).toMatchObject({
+      state: 'failed',
+      error: 'TRANSFER_CONNECTION_CLOSED',
+    })
+    expect(h.finishedTransfers.map((v) => v.id)).toContain(id)
+  })
+})
+
+/** Run with KELIDAR_LARGE_TRANSFER=1 (takes about a minute and 2 GB of disk). */
+describe.skipIf(process.env['KELIDAR_LARGE_TRANSFER'] !== '1')('1 GB round trip', () => {
+  const streamHash = (file: string) =>
+    new Promise<string>((resolve, reject) => {
+      const hash = createHash('sha256')
+      createReadStream(file)
+        .on('data', (chunk) => hash.update(chunk))
+        .on('end', () => {
+          resolve(hash.digest('hex'))
+        })
+        .on('error', reject)
+    })
+
+  it('uploads and downloads 1 GB with a matching checksum while the terminal answers', async () => {
+    const { h, home, pc, sessionId } = await connect()
+    const local = path.join(pc, 'gigabyte.bin')
+    const handle = await open(local, 'w')
+    const block = randomBytes(8 * 1024 * 1024)
+    for (let i = 0; i < 128; i++) {
+      block.writeUInt32BE(i, 0)
+      await handle.write(block)
+    }
+    await handle.close()
+    const [file] = await pick(h, [local])
+    const [up] = await h.call<TransferView[]>('transfer:upload', {
+      sessionId,
+      remoteDir: '/home/tester',
+      files: [file?.token],
+      overwrite: false,
+    })
+    const echoes: number[] = []
+    const typing = setInterval(() => {
+      const marker = `k${String(echoes.length)}`
+      const sent = Date.now()
+      void h.call('session:input', { sessionId, data: marker }).then(() =>
+        waitFor(() => h.sink.output(sessionId).includes(marker), { label: 'echo' }).then(() => {
+          echoes.push(Date.now() - sent)
+        }),
+      )
+    }, 500)
+    expect(await finished(h, up?.id ?? '')).toMatchObject({ state: 'done' })
+    const back = path.join(pc, 'back')
+    await mkdir(back)
+    h.fileDialogs.downloadTarget = { kind: 'folder', path: back }
+    const [down] = await h.call<TransferView[]>('transfer:download', {
+      sessionId,
+      paths: ['/home/tester/gigabyte.bin'],
+    })
+    expect(await finished(h, down?.id ?? '')).toMatchObject({ state: 'done' })
+    clearInterval(typing)
+    const original = await streamHash(local)
+    expect(await streamHash(path.join(home, 'gigabyte.bin'))).toBe(original)
+    expect(await streamHash(path.join(back, 'gigabyte.bin'))).toBe(original)
+    expect(echoes.length).toBeGreaterThan(5)
+    expect(Math.max(...echoes)).toBeLessThan(1000)
+  }, 600_000)
+})

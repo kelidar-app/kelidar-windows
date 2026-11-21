@@ -26,6 +26,9 @@ import { registerUpdateHandlers } from '../../../src/main/ipc/update-handlers'
 import { UpdateService, type UpdaterLike } from '../../../src/main/updates/update-service'
 import { OS_RELEASE_COMMAND } from '../../../src/shared/host-extras'
 import { registerSessionHandlers } from '../../../src/main/ipc/session-handlers'
+import { registerSftpHandlers } from '../../../src/main/ipc/sftp-handlers'
+import { SftpService, type DownloadTarget } from '../../../src/main/sftp/sftp-service'
+import type { TransferView } from '../../../src/shared/sftp'
 import { SecretClipboard } from '../../../src/main/security/secret-clipboard'
 import { DataTransfer } from '../../../src/main/vault/data-transfer'
 import { VaultService } from '../../../src/main/vault/service'
@@ -219,6 +222,30 @@ export async function createHarness(
     ownerOf: (event) => event.sink,
   })
 
+  /** What the upload and download dialogs return; null: the user cancelled. */
+  const fileDialogs: {
+    uploadFiles: string[] | null
+    downloadTarget: DownloadTarget | null
+    /** The name main suggested for the last single-file download. */
+    suggestedName?: string | undefined
+  } = { uploadFiles: null, downloadTarget: null }
+  const finishedTransfers: TransferView[] = []
+  const sftp = new SftpService({
+    connectionOf: (owner, sessionId) => sessions.connection(owner, sessionId),
+    onTransferFinished: (_owner, view) => {
+      finishedTransfers.push(view)
+    },
+  })
+  registerSftpHandlers(router, {
+    sftp,
+    ownerOf: (event) => event.sink,
+    chooseUploadFiles: () => Promise.resolve(fileDialogs.uploadFiles),
+    chooseDownloadTarget: (_event, suggestedName) => {
+      fileDialogs.suggestedName = suggestedName
+      return Promise.resolve(fileDialogs.downloadTarget)
+    },
+  })
+
   /** The system clipboard, in memory. */
   const clipboard = {
     text: '',
@@ -311,9 +338,13 @@ export async function createHarness(
     clipboard,
     clipboardSeconds,
     dialogs,
+    fileDialogs,
+    finishedTransfers,
+    sftp,
     invoke,
     call,
     close: async () => {
+      sftp.stopAll()
       sessions.closeAll()
       await vaults.flush()
       await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })

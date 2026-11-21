@@ -11,6 +11,7 @@ export const IPC_EVENTS = [
   'vault:state',
   'host:os',
   'update:status',
+  'transfer:update',
 ] as const
 
 export type IpcEvent = (typeof IPC_EVENTS)[number]

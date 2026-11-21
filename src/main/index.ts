@@ -31,6 +31,7 @@ import { registerSecurityHandlers } from './ipc/security-handlers'
 import { registerUpdateHandlers } from './ipc/update-handlers'
 import { UpdateService } from './updates/update-service'
 import { registerSessionHandlers } from './ipc/session-handlers'
+import { registerSftpHandlers } from './ipc/sftp-handlers'
 import { createSinkRegistry } from './ipc/web-contents-sink'
 import { createIpcRouter } from './ipc/router'
 import { createOriginMatcher, createSenderCheck } from './ipc/sender'
@@ -49,6 +50,7 @@ import { KnownHosts } from './ssh/host-keys'
 import { PromptBroker } from './ssh/prompts'
 import { quickConnectTarget } from './ssh/quick-target'
 import { SessionManager } from './ssh/session-manager'
+import { SftpService } from './sftp/sftp-service'
 import { DataTransfer } from './vault/data-transfer'
 import { EXPORT_EXTENSION } from './vault/export-file'
 import { runVaultSelfTest, VAULT_SELF_TEST_FLAG } from './vault/self-test'
@@ -226,12 +228,18 @@ async function start(): Promise<void> {
   })
   autoLock.start()
 
+  const sftp = new SftpService({
+    connectionOf: (owner, sessionId) => sessions.connection(owner, sessionId),
+  })
+
   const sinkOf = createSinkRegistry((sink) => {
+    sftp.dropAllFor(sink)
     sessions.closeAllFor(sink)
   })
   app.on('before-quit', () => {
     autoLock.stop()
     void secretClipboard.clear()
+    sftp.stopAll()
     sessions.closeAll()
   })
 
@@ -380,6 +388,46 @@ async function start(): Promise<void> {
     prompts,
     knownHosts,
     ownerOf: (event) => sinkOf(event.sender),
+  })
+
+  registerSftpHandlers(router, {
+    sftp,
+    ownerOf: (event) => sinkOf(event.sender),
+    chooseUploadFiles: async (event) => {
+      const owner = BrowserWindow.fromWebContents(event.sender)
+      const options: Electron.OpenDialogOptions = {
+        properties: ['openFile', 'multiSelections', 'dontAddToRecent'],
+      }
+      const result = await (owner === null
+        ? dialog.showOpenDialog(options)
+        : dialog.showOpenDialog(owner, options))
+      return result.canceled ? null : result.filePaths
+    },
+    chooseDownloadTarget: async (event, suggestedName) => {
+      const owner = BrowserWindow.fromWebContents(event.sender)
+      const downloads = app.getPath('downloads')
+      if (suggestedName !== undefined) {
+        const options: Electron.SaveDialogOptions = {
+          defaultPath: path.join(downloads, suggestedName),
+          properties: ['dontAddToRecent', 'showOverwriteConfirmation'],
+        }
+        const result = await (owner === null
+          ? dialog.showSaveDialog(options)
+          : dialog.showSaveDialog(owner, options))
+        return result.canceled || result.filePath === ''
+          ? null
+          : { kind: 'file', path: result.filePath }
+      }
+      const options: Electron.OpenDialogOptions = {
+        defaultPath: downloads,
+        properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+      }
+      const result = await (owner === null
+        ? dialog.showOpenDialog(options)
+        : dialog.showOpenDialog(owner, options))
+      const folder = result.filePaths[0]
+      return result.canceled || folder === undefined ? null : { kind: 'folder', path: folder }
+    },
   })
 
   registerIpcHandlers(router, {

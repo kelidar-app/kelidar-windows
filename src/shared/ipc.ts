@@ -48,6 +48,20 @@ import {
   type VaultStatus,
 } from './security'
 import { uiSettingsPatchSchema, uiSettingsSchema } from './settings'
+import {
+  localFileSchema,
+  sftpChmodRequestSchema,
+  sftpListRequestSchema,
+  sftpListResponseSchema,
+  sftpPathRequestSchema,
+  sftpRenameRequestSchema,
+  sftpStatResponseSchema,
+  transferDownloadRequestSchema,
+  transferIdSchema,
+  transferUploadRequestSchema,
+  transferViewSchema,
+  type TransferView,
+} from './sftp'
 import { updateStatusSchema, type UpdateStatus } from './updates'
 
 /**
@@ -100,6 +114,11 @@ export const ipcContract = {
   'data:import': {
     request: importRequestSchema,
     response: importSummarySchema,
+  },
+  /** Main's open dialog: files to upload, as tokens. Empty when the user cancels. */
+  'files:pickUpload': {
+    request: noPayload,
+    response: z.array(localFileSchema),
   },
   'groups:list': {
     request: noPayload,
@@ -253,6 +272,34 @@ export const ipcContract = {
     request: sessionIdSchema,
     response: z.undefined(),
   },
+  /** A folder on the server of a tab's connection (its home folder without a path). */
+  'sftp:list': {
+    request: sftpListRequestSchema,
+    response: sftpListResponseSchema,
+  },
+  'sftp:stat': {
+    request: sftpPathRequestSchema,
+    response: sftpStatResponseSchema,
+  },
+  /** Fails with SFTP_EXISTS when something has that name already. */
+  'sftp:mkdir': {
+    request: sftpPathRequestSchema,
+    response: z.undefined(),
+  },
+  /** Never replaces: fails with SFTP_EXISTS when the new name is taken. */
+  'sftp:rename': {
+    request: sftpRenameRequestSchema,
+    response: z.undefined(),
+  },
+  /** A file, a symlink (not its target) or a folder with everything in it. */
+  'sftp:delete': {
+    request: sftpPathRequestSchema,
+    response: z.undefined(),
+  },
+  'sftp:chmod': {
+    request: sftpChmodRequestSchema,
+    response: z.undefined(),
+  },
   'settings:get': {
     request: noPayload,
     response: uiSettingsSchema,
@@ -260,6 +307,34 @@ export const ipcContract = {
   'settings:update': {
     request: uiSettingsPatchSchema,
     response: uiSettingsSchema,
+  },
+  /** Queues files chosen earlier (tokens) for upload; progress arrives as transfer:update. */
+  'transfer:upload': {
+    request: transferUploadRequestSchema,
+    response: z.array(transferViewSchema),
+  },
+  /** Main asks where to save, then queues the downloads. Empty when the user cancels. */
+  'transfer:download': {
+    request: transferDownloadRequestSchema,
+    response: z.array(transferViewSchema),
+  },
+  'transfer:list': {
+    request: noPayload,
+    response: z.array(transferViewSchema),
+  },
+  'transfer:cancel': {
+    request: transferIdSchema,
+    response: z.undefined(),
+  },
+  /** A failed or cancelled transfer starts again from the beginning. */
+  'transfer:retry': {
+    request: transferIdSchema,
+    response: z.undefined(),
+  },
+  /** Removes finished transfers from the list. */
+  'transfer:clear': {
+    request: noPayload,
+    response: z.undefined(),
   },
   'update:status': {
     request: noPayload,
@@ -333,6 +408,8 @@ export interface IpcEventPayloads {
   'host:os': { hostId: string; os: HostOs }
   /** Update checks, download progress, and "ready to install". */
   'update:status': UpdateStatus
+  /** A transfer was queued, made progress or finished. */
+  'transfer:update': TransferView
 }
 export type IpcEventPayload<E extends IpcEvent> = IpcEventPayloads[E]
 

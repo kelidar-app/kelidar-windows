@@ -9,7 +9,10 @@ import {
   type PseudoTtyInfo,
   type ServerChannel,
 } from 'ssh2'
+import { mkdir } from 'node:fs/promises'
+import path from 'node:path'
 import { readableKeyPair } from '../../unit/helpers/keys'
+import { serveSftp, type SftpState } from './sftp-server'
 
 export interface TestServerOptions {
   username?: string
@@ -39,6 +42,10 @@ export interface TestServerOptions {
   probeDelayMs?: number
   /** What `cat /etc/os-release` prints (the command fails when omitted). */
   osRelease?: string
+  /** Serve SFTP from this folder (as "/"); no SFTP subsystem when omitted. */
+  sftpRoot?: string
+  /** Hold back every SFTP answer this long. */
+  sftpLatencyMs?: number
 }
 
 export interface TestServer {
@@ -64,6 +71,8 @@ export interface TestServer {
   tmuxAttaches: string[]
   /** Passwords typed at the fake sudo prompt ("sudo whoami"), and whether each was right. */
   sudoAnswers: { password: string; right: boolean }[]
+  /** SFTP requests and permission bits, when sftpRoot is set. */
+  sftp: SftpState
   close: () => Promise<void>
 }
 
@@ -105,6 +114,15 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     forwards: [],
     tmuxAttaches: [],
     sudoAnswers: [],
+    sftp: {
+      modes: new Map(),
+      home: `/home/${username}`,
+      requests: [],
+      latencyMs: options.sftpLatencyMs ?? 0,
+    },
+  }
+  if (options.sftpRoot !== undefined) {
+    await mkdir(path.join(options.sftpRoot, 'home', username), { recursive: true })
   }
   const tmuxSessions = new Set<string>()
 
@@ -249,6 +267,13 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
         })
         session.on('shell', (accept) => {
           runShell(accept())
+        })
+        session.on('sftp', (accept, reject) => {
+          if (options.sftpRoot === undefined) {
+            reject()
+            return
+          }
+          serveSftp(accept(), options.sftpRoot, state.sftp)
         })
         session.on('auth-agent', (accept) => {
           agentForwards++
