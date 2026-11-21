@@ -99,7 +99,12 @@
     "notifyTransfers": "وقتی انتقالی طولانی تمام شد خبرم کن",
     "notifyTransfersHint": "اعلان ویندوز برای آپلود و دانلودهایی که بیش از ۱۰ ثانیه طول کشیده‌اند.",
     "filesShowHidden": "نمایش فایل‌های پنهان",
-    "filesShowHiddenHint": "نام‌هایی که با نقطه شروع می‌شوند، مثل .bashrc."
+    "filesShowHiddenHint": "نام‌هایی که با نقطه شروع می‌شوند، مثل .bashrc.",
+    "background": "پس‌زمینه",
+    "closeToTray": "با بستن پنجره، کنار ساعت اجرا بماند",
+    "closeToTrayHint": "تونل‌ها و اتصال‌ها روشن می‌مانند. Kelidar را از آیکونش کنار ساعت باز کنید یا ببندید.",
+    "notifyDisconnects": "وقتی در برنامه‌ی دیگری هستم و اتصالی قطع شد خبرم کن",
+    "notifyDisconnectsHint": "اعلان ویندوز وقتی تبی اتصالش را از دست می‌دهد و Kelidar جلو نیست."
   },
   "languages": {
     "en": "English",
@@ -1050,5 +1055,24 @@
       "onServer": "پورت روی سرور",
       "anywhere": "هر نشانی"
     }
+  },
+  "tray": {
+    "open": "باز کردن {{appName}}",
+    "recent": "هاست‌های اخیر",
+    "noRecent": "هنوز هاست اخیری نیست",
+    "tunnels": "تونل‌ها",
+    "noTunnels": "تونلی نیست",
+    "reconnecting": "در حال اتصال",
+    "failed": "متوقف",
+    "locked": "قفل است: برای باز کردن قفل، {{appName}} را باز کنید",
+    "lock": "قفل کردن",
+    "quit": "خروج از {{appName}}",
+    "hiddenTitle": "{{appName}} هنوز اجرا می‌شود",
+    "hiddenBody": "از آیکونش کنار ساعت دوباره بازش کنید. تونل‌ها و اتصال‌ها روشن می‌مانند. برای خروج از منوی همان آیکون استفاده کنید."
+  },
+  "notify": {
+    "disconnectedTitle": "اتصال به {{name}} قطع شد",
+    "reconnecting": "{{appName}} در حال اتصال دوباره است.",
+    "ended": "اتصال تمام شد."
   }
 }

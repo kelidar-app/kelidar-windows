@@ -99,7 +99,12 @@
     "notifyTransfers": "Notify me when a long transfer finishes",
     "notifyTransfersHint": "A Windows notification for uploads and downloads that took more than 10 seconds.",
     "filesShowHidden": "Show hidden files",
-    "filesShowHiddenHint": "Names that start with a dot, like .bashrc."
+    "filesShowHiddenHint": "Names that start with a dot, like .bashrc.",
+    "background": "Background",
+    "closeToTray": "Keep running next to the clock when the window is closed",
+    "closeToTrayHint": "Tunnels and connections stay on. Open or quit Kelidar from its icon next to the clock.",
+    "notifyDisconnects": "Notify me when a connection drops while I'm in another app",
+    "notifyDisconnectsHint": "A Windows notification when a tab loses its connection and Kelidar is not in front."
   },
   "languages": {
     "en": "English",
@@ -1050,5 +1055,24 @@
       "onServer": "port on the server",
       "anywhere": "Any address"
     }
+  },
+  "tray": {
+    "open": "Open {{appName}}",
+    "recent": "Recent hosts",
+    "noRecent": "No recent hosts yet",
+    "tunnels": "Tunnels",
+    "noTunnels": "No tunnels",
+    "reconnecting": "connecting",
+    "failed": "stopped",
+    "locked": "Locked: open {{appName}} to unlock",
+    "lock": "Lock",
+    "quit": "Quit {{appName}}",
+    "hiddenTitle": "{{appName}} is still running",
+    "hiddenBody": "Open it again from its icon next to the clock. Tunnels and connections stay on. Quit it from that icon's menu."
+  },
+  "notify": {
+    "disconnectedTitle": "Connection to {{name}} lost",
+    "reconnecting": "{{appName}} is reconnecting.",
+    "ended": "The connection ended."
   }
 }

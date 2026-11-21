@@ -52,7 +52,8 @@ function roundTrip(port: number, text: string): Promise<string> {
  * to ~/.bashrc. Step 3.5 (Tunnels): a local tunnel made in the Tunnels
  * section, switched on and used, then off. Step 3.6 (Tunnel UX): presets
  * fill the form, the path diagram follows, and a web tunnel offers "Open in
- * browser". Later steps add to this file.
+ * browser". Step 3.7 (Tray): with "close to tray" on, closing the window
+ * hides it and tunnels keep working.
  */
 test('Phase 3 smoke: the files panel beside the terminal', async () => {
   const userData = await mkdtemp(path.join(os.tmpdir(), 'kelidar-e2e-p3-'))
@@ -66,7 +67,7 @@ test('Phase 3 smoke: the files panel beside the terminal', async () => {
     await mkdir(path.join(home, 'www'))
     await writeFile(path.join(home, 'www', 'index.html'), '<h1>hi</h1>')
 
-    const { page, consoleErrors } = await launch(userData)
+    const { app, page, consoleErrors } = await launch(userData)
 
     await page.keyboard.press('Control+n')
     const dialog = page.getByRole('dialog', { name: 'New host' })
@@ -226,7 +227,6 @@ test('Phase 3 smoke: the files panel beside the terminal', async () => {
     await shot(page, 'tunnels')
     await row.getByRole('switch', { name: 'Database on or off' }).click()
     await expect(row).toHaveAttribute('data-tunnel-status', 'off')
-    echo.close()
 
     // Step 3.6: presets fill the form and the path diagram follows it.
     await page.keyboard.press('Control+Shift+4')
@@ -253,6 +253,34 @@ test('Phase 3 smoke: the files panel beside the terminal', async () => {
     await expect(web.getByRole('button', { name: 'Open in browser' })).toBeVisible()
     await web.getByRole('switch').click()
     await expect(web).toHaveAttribute('data-tunnel-status', 'off')
+
+    // Step 3.7: close to tray. With the setting on, closing the window hides it,
+    // and a tunnel keeps working while it is closed.
+    await page.keyboard.press('Control+Comma')
+    const toTray = page.getByLabel('Keep running next to the clock when the window is closed')
+    await toTray.click()
+    await expect(toTray).toBeChecked()
+    await page.keyboard.press('Control+4')
+    const database = page.locator('[data-tunnel]', { hasText: 'Database' })
+    await database.getByRole('switch').click()
+    await expect(database).toHaveAttribute('data-tunnel-status', 'on')
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.close()
+    })
+    await expect
+      .poll(() =>
+        app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().map((win) => win.isVisible()),
+        ),
+      )
+      .toEqual([false])
+    expect(await roundTrip(localPort, 'still there')).toBe('db:still there')
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.show()
+    })
+    await database.getByRole('switch').click()
+    await expect(database).toHaveAttribute('data-tunnel-status', 'off')
+    echo.close()
 
     expect(consoleErrors).toEqual([])
   } finally {

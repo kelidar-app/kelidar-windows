@@ -26,6 +26,8 @@ const TERMINAL = {
   filesPanelWidth: 380,
   notifyTransfers: true,
   filesFollowTerminal: true,
+  closeToTray: false,
+  notifyDisconnects: true,
 }
 
 describe('migrateSettings', () => {

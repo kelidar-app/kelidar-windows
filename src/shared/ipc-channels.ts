@@ -67,6 +67,7 @@ export const IPC_CHANNELS = [
   'tunnels:delete',
   'tunnels:start',
   'tunnels:stop',
+  'tray:labels',
   'transfer:upload',
   'transfer:download',
   'transfer:list',

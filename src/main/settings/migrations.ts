@@ -50,6 +50,10 @@ export const SETTINGS_MIGRATIONS: readonly SettingsMigration[] = [
     }),
   },
   { from: 9, migrate: (v9) => ({ ...v9, version: 10, filesFollowTerminal: true }) },
+  {
+    from: 10,
+    migrate: (v10) => ({ ...v10, version: 11, closeToTray: false, notifyDisconnects: true }),
+  },
 ]
 
 export type MigrationResult =

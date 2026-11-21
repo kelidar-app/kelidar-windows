@@ -33,10 +33,12 @@ import { useGlobalShortcuts } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { TitleBar } from './TitleBar'
 import { useTitleBarOverlaySync } from './title-bar-overlay'
+import { useTraySync } from './tray-sync'
 
 export function App() {
   useGlobalShortcuts()
   useTitleBarOverlaySync()
+  useTraySync()
   const section = useUiStore((state) => state.section)
   const activeId = useTabsStore((state) => state.activeId)
   const locked = useVaultStore((state) => state.status.state === 'locked')

@@ -78,6 +78,8 @@ describe('IPC router', () => {
       filesPanelWidth: 380,
       notifyTransfers: true,
       filesFollowTerminal: true,
+      closeToTray: false,
+      notifyDisconnects: true,
     }))
     const versionHandler = vi.fn(() => ({ version: '1.2.3' }))
     router.handle('settings:update', handler)
@@ -119,6 +121,8 @@ describe('IPC router', () => {
       filesPanelWidth: 380,
       notifyTransfers: true,
       filesFollowTerminal: true,
+      closeToTray: false,
+      notifyDisconnects: true,
     }))
     router.handle('settings:update', handler)
     await call('settings:update', trusted, { theme: 'dark' })
@@ -148,6 +152,8 @@ describe('IPC router', () => {
         filesPanelWidth: 380,
         notifyTransfers: true,
         filesFollowTerminal: true,
+        closeToTray: false,
+        notifyDisconnects: true,
         window: { width: 1 },
       }
       return withExtra
@@ -174,6 +180,8 @@ describe('IPC router', () => {
         filesPanelWidth: 380,
         notifyTransfers: true,
         filesFollowTerminal: true,
+        closeToTray: false,
+        notifyDisconnects: true,
       },
     })
   })

@@ -103,6 +103,11 @@ export class TunnelManager {
     return (await this.options.tunnels.list()).map((stored) => this.view(stored))
   }
 
+  /** Running tunnels, without reading the vault (the tray shows them while locked). */
+  runningViews(): TunnelView[] {
+    return [...this.active.values()].map((tunnel) => this.view(tunnel.stored))
+  }
+
   isRunning(id: string): boolean {
     return this.active.has(id)
   }

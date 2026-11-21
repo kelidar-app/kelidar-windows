@@ -48,6 +48,7 @@ import {
   type VaultStatus,
 } from './security'
 import { uiSettingsPatchSchema, uiSettingsSchema } from './settings'
+import { trayLabelsSchema } from './tray'
 import {
   tunnelIdSchema,
   tunnelSaveRequestSchema,
@@ -408,6 +409,11 @@ export const ipcContract = {
     request: tunnelIdSchema,
     response: tunnelViewSchema,
   },
+  /** The tray menu's words in the user's language. */
+  'tray:labels': {
+    request: trayLabelsSchema,
+    response: z.undefined(),
+  },
   /** Queues files chosen earlier (tokens) for upload; progress arrives as transfer:update. */
   'transfer:upload': {
     request: transferUploadRequestSchema,
@@ -519,6 +525,8 @@ export interface IpcEventPayloads {
   'edit:update': EditView
   /** A tunnel started, stopped, failed, or its connections changed. */
   'tunnel:state': TunnelView
+  /** A recent host was picked in the tray menu: open a tab for it. */
+  'tray:connect': { hostId: string }
 }
 export type IpcEventPayload<E extends IpcEvent> = IpcEventPayloads[E]
 

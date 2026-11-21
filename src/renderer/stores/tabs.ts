@@ -25,6 +25,7 @@ import {
 } from '@renderer/features/terminal/layout'
 import { api } from '@renderer/lib/api'
 import { forgetSession, startSessionEvents } from '@renderer/lib/session-events'
+import { noticeDisconnect } from '@renderer/features/terminal/disconnect-notice'
 import { useFilesStore } from './files'
 import { useHostsStore } from './hosts'
 
@@ -512,6 +513,7 @@ export function startTabs(): void {
         }
         return
       }
+      noticeDisconnect(pane.title, pane.state, event)
       if (event.state === 'ready' && pane.state !== 'ready' && pane.source.kind === 'host') {
         useHostsStore.getState().markConnected(pane.source.hostId)
       }

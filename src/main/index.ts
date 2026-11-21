@@ -8,6 +8,7 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  Notification,
   powerMonitor,
   shell,
 } from 'electron'
@@ -45,6 +46,7 @@ import { KeyService } from './keychain/key-service'
 import { countAgentKeys, openSshAgent, PageantAgent, pagentExePath } from './platform/agent'
 import { readPuttySessions } from './platform/putty-registry'
 import { applyWindowsAppIdentity } from './platform/windows'
+import { AppTray } from './platform/tray'
 import { AutoLock } from './security/auto-lock'
 import { SecretClipboard } from './security/secret-clipboard'
 import { handleAppProtocol, registerAppScheme } from './security/app-protocol'
@@ -506,6 +508,71 @@ async function start(): Promise<void> {
         if (status.state === 'unlocked') autoStart()
       })
     }, 1500)
+  })
+
+  // The icon next to the clock, and "close to tray".
+  const showWindow = (): void => {
+    const win = created.win
+    if (win.isDestroyed()) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+  }
+  const tray = new AppTray(
+    async () => {
+      const status = await vaults.status()
+      if (status.state !== 'unlocked') {
+        return { locked: true, canLock: false, recent: [], tunnels: tunnels.runningViews() }
+      }
+      const recent = (await hosts.list())
+        .filter((host) => host.lastConnectedAt !== undefined)
+        .sort((a, b) => (b.lastConnectedAt ?? '').localeCompare(a.lastConnectedAt ?? ''))
+        .map((host) => ({ id: host.id, name: host.name }))
+      return {
+        locked: false,
+        canLock: status.masterPassword,
+        recent,
+        tunnels: await tunnels.list().catch(() => tunnels.runningViews()),
+      }
+    },
+    {
+      open: showWindow,
+      connect: (hostId) => {
+        showWindow()
+        if (!created.win.isDestroyed()) created.win.webContents.send('tray:connect', { hostId })
+      },
+      setTunnel: (id, on) => {
+        if (on) void tunnels.start(owner, id)
+        else tunnels.stop(id)
+      },
+      lock: () => {
+        void vaults.lock()
+      },
+      quit: () => {
+        app.quit()
+      },
+    },
+  )
+  void tray.create()
+  router.handle('tray:labels', (labels) => {
+    tray.setLabels(labels)
+    return undefined
+  })
+  let quitting = false
+  let toldAboutTray = false
+  app.on('before-quit', () => {
+    quitting = true
+    tray.destroy()
+  })
+  created.win.on('close', (event) => {
+    if (quitting || !settings.getUi().closeToTray) return
+    event.preventDefault()
+    created.win.hide()
+    if (!toldAboutTray && Notification.isSupported()) {
+      toldAboutTray = true
+      const labels = tray.getLabels()
+      new Notification({ title: labels.hiddenTitle, body: labels.hiddenBody }).show()
+    }
   })
 
   registerIpcHandlers(router, {
