@@ -4,6 +4,8 @@ import { startTransferEvents } from '@renderer/features/files/transfer-events'
 import { GroupFormDialog } from '@renderer/features/hosts/GroupForm'
 import { HostFormDialog } from '@renderer/features/hosts/HostForm'
 import { HostsView } from '@renderer/features/hosts/HostsView'
+import { TunnelFormDialog } from '@renderer/features/tunnels/TunnelForm'
+import { TunnelsView } from '@renderer/features/tunnels/TunnelsView'
 import { KeychainDialogs } from '@renderer/features/keychain/KeychainDialogs'
 import { KeychainView } from '@renderer/features/keychain/KeychainView'
 import { useFirstRunImport } from '@renderer/features/import/first-run'
@@ -17,6 +19,7 @@ import { PasteGuardDialog } from '@renderer/features/terminal/PasteGuardDialog'
 import { RestartDialog } from '@renderer/features/settings/RestartDialog'
 import { subscribeToEdits } from '@renderer/stores/edits'
 import { subscribeToHostOs } from '@renderer/stores/hosts'
+import { subscribeToTunnels } from '@renderer/stores/tunnels'
 import { subscribeToUpdates } from '@renderer/stores/updates'
 import { subscribeToPrompts } from '@renderer/stores/prompts'
 import { subscribeToVault, useVaultStore } from '@renderer/stores/security'
@@ -45,7 +48,9 @@ export function App() {
     const stopUpdates = subscribeToUpdates()
     const stopTransfers = startTransferEvents()
     const stopEdits = subscribeToEdits()
+    const stopTunnels = subscribeToTunnels()
     return () => {
+      stopTunnels()
       stopEdits()
       stopTransfers()
       stopUpdates()
@@ -92,6 +97,7 @@ function AppShell({
         <main className="flex min-w-0 flex-1 flex-col">
           {!hidden && homeActive && section === 'hosts' && <HostsView />}
           {!hidden && homeActive && section === 'keychain' && <KeychainView />}
+          {!hidden && homeActive && section === 'tunnels' && <TunnelsView />}
           {!hidden && homeActive && section === 'settings' && <SettingsView />}
           {/* Terminals stay mounted while hidden, so their scrollback survives. */}
           <Workspace />
@@ -108,6 +114,7 @@ function AppShell({
           <PromptDialogs />
           <PasteGuardDialog />
           <FileDialogs />
+          <TunnelFormDialog />
           <CommandPalette />
           <ShortcutsDialog />
           <Notice />

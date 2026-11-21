@@ -30,7 +30,7 @@ const MAIN_ITEMS: readonly NavItem[] = [
   { key: 'hosts', icon: Server, section: 'hosts', shortcut: SHORTCUTS.hosts },
   { key: 'keychain', icon: KeyRound, section: 'keychain', shortcut: SHORTCUTS.keychain },
   { key: 'files', icon: FolderOpen, command: 'toggleFiles', shortcut: SHORTCUTS.toggleFiles },
-  { key: 'tunnels', icon: Cable },
+  { key: 'tunnels', icon: Cable, section: 'tunnels', shortcut: SHORTCUTS.tunnels },
   { key: 'snippets', icon: SquareCode },
 ]
 

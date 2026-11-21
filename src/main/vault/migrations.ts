@@ -4,7 +4,7 @@
  * rewritten in the new shape on the next save (after the usual backup of the
  * old file).
  */
-export const CURRENT_DATA_VERSION = 5
+export const CURRENT_DATA_VERSION = 6
 
 type Data = Record<string, unknown>
 
@@ -15,8 +15,8 @@ interface DataMigration {
 
 /**
  * Version 2 (Phase 2) added groups, version 3 identities, version 4 host
- * notes, links and system, version 5 (Phase 3) folder bookmarks. Versions 4
- * and 5 only add optional fields, but the bump stops an older app from
+ * notes, links and system, version 5 (Phase 3) folder bookmarks, version 6
+ * tunnels. Versions 4 and 5 only add optional fields, but the bump stops an older app from
  * opening the vault and dropping them on save.
  */
 const MIGRATIONS: readonly DataMigration[] = [
@@ -24,6 +24,7 @@ const MIGRATIONS: readonly DataMigration[] = [
   { from: 2, migrate: (v2) => ({ ...v2, version: 3, identities: [] }) },
   { from: 3, migrate: (v3) => ({ ...v3, version: 4 }) },
   { from: 4, migrate: (v4) => ({ ...v4, version: 5 }) },
+  { from: 5, migrate: (v5) => ({ ...v5, version: 6, tunnels: [] }) },
 ]
 
 export type DataMigrationResult =

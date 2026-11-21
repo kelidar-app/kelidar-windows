@@ -192,7 +192,16 @@
     "FILES_DRAG_TOO_LARGE": "Files over 64 MB can't be dragged out. Use Download instead; it shows progress and can be cancelled.",
     "EDIT_TOO_LARGE": "Files over 50 MB can't be opened in an editor from here. Download the file instead.",
     "EDIT_OPEN_FAILED": "Windows could not open the file in an editor. Choose a default app for this file type in Windows Settings, or download the file instead.",
-    "EDIT_NOT_FOUND": "This file is no longer open for editing. Open it again from the files panel."
+    "EDIT_NOT_FOUND": "This file is no longer open for editing. Open it again from the files panel.",
+    "TUNNEL_NOT_FOUND": "This tunnel no longer exists; it may have been deleted. Pick it again from the list.",
+    "TUNNEL_PORT_IN_USE": "Another program on this computer already uses this port. Choose another local port, or close the program that uses it, then turn the tunnel on again.",
+    "TUNNEL_PORT_FORBIDDEN": "Windows does not let programs use this port; it may be reserved by Hyper-V or WSL. Choose another local port, for example one above 10000.",
+    "TUNNEL_BIND_ADDRESS_INVALID": "This computer has no such address to listen on. Use 127.0.0.1 (only this computer) or 0.0.0.0 (other computers too).",
+    "TUNNEL_REMOTE_PORT_FAILED": "The server could not open this port. Another program may use it there, ports below 1024 need root, or the server does not allow tunnels (AllowTcpForwarding). Choose another server port or ask the server's administrator.",
+    "TUNNEL_GATEWAY_PORTS": "The server refused to open the port for other computers. Set GatewayPorts clientspecified in /etc/ssh/sshd_config and restart sshd, or listen on 127.0.0.1 instead.",
+    "TUNNEL_FORWARD_REFUSED": "The server does not allow tunnels: AllowTcpForwarding is off in its sshd_config. Ask the server's administrator to turn it on.",
+    "TUNNEL_TARGET_REFUSED": "The tunnel is on, but nothing answered at the target address and port. Check that the service runs and listens there.",
+    "TUNNEL_TARGET_UNREACHABLE": "The tunnel is on, but the target could not be reached. Check the target address and that it can be reached from the other end."
   },
   "common": {
     "save": "Save",
@@ -496,7 +505,9 @@
     "filesCopyPath": "Copy the path",
     "filesEdit": "Open the selected file in your editor",
     "filesFollow": "Follow the terminal's folder (on or off)",
-    "filesIntegration": "Set up folder tracking for the files panel"
+    "filesIntegration": "Set up folder tracking for the files panel",
+    "tunnels": "Go to Tunnels",
+    "newTunnel": "New tunnel"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -946,6 +957,69 @@
       "reload": "New terminals use it right away. To use it in this one now, run:",
       "runNow": "Run it in this terminal",
       "copied": "Lines copied."
+    }
+  },
+  "tunnels": {
+    "title": "Tunnels",
+    "new": "New tunnel",
+    "emptyTitle": "No tunnels yet",
+    "emptyBody": "A tunnel opens a service of a server on this computer, like its database, or shares a port of this computer with the server. Create one with New tunnel.",
+    "switch": "{{name}} on or off",
+    "edit": "Edit {{name}}",
+    "delete": "Delete {{name}}",
+    "deleteTitle": "Delete the tunnel {{name}}?",
+    "deleteBody": "It stops now and is removed from the list. The host is not changed.",
+    "autoStartBadge": "Starts with Kelidar",
+    "connections_one": "{{count}} connection",
+    "connections_other": "{{count}} connections",
+    "status": {
+      "off": "Off",
+      "starting": "Starting…",
+      "on": "On",
+      "reconnecting": "Reconnecting…",
+      "error": "Stopped"
+    },
+    "describe": {
+      "local": "This computer {{bind}} → {{host}} → {{target}}",
+      "remote": "{{host}} {{bind}} → this computer {{target}}",
+      "dynamic": "SOCKS5 proxy at {{bind}}, out through {{host}}"
+    },
+    "types": {
+      "local": "Server service here",
+      "remote": "My service on the server",
+      "dynamic": "Proxy (SOCKS5)"
+    },
+    "form": {
+      "newTitle": "New tunnel",
+      "editTitle": "Edit tunnel",
+      "host": "Through host",
+      "hostMissing": "Choose a saved host.",
+      "noHosts": "Save a host first",
+      "type": "What should the tunnel do?",
+      "explain": {
+        "local": "A port on this computer leads to a service the server can reach, like its database. Programs here connect to localhost and the port.",
+        "remote": "A port on the server leads to a service on this computer, like a web app you are building.",
+        "dynamic": "A proxy on this computer: point a browser or app at it and its connections go out through the server."
+      },
+      "localPort": "Port on this computer",
+      "serverPort": "Port on the server",
+      "portInvalid": "Use a whole number from 1 to 65535.",
+      "name": "Name",
+      "nameHint": "Optional; made from the host and target when empty.",
+      "targetHost": "Address, as the server sees it",
+      "targetHostHint": "localhost is the server itself; or another machine the server can reach.",
+      "targetPort": "Port of the service",
+      "pcHost": "Address on this computer",
+      "pcHostHint": "127.0.0.1 is this computer; or another machine in your network.",
+      "pcPort": "Port on this computer",
+      "targetInvalid": "Type a host name or IP address, like localhost or 10.0.0.5.",
+      "shareLocal": "Let other computers in my network use it",
+      "shareLocalHint": "Listens on all addresses (0.0.0.0) instead of only this computer. Anyone who can reach this computer can use the tunnel.",
+      "shareRemote": "Let other computers reach the server port",
+      "shareRemoteHint": "Asks the server to listen on all addresses. The server must allow it: GatewayPorts clientspecified in sshd_config.",
+      "autoStart": "Start with Kelidar",
+      "autoStartHint": "Turns on when Kelidar starts, after the vault is unlocked.",
+      "defaultProxyName": "Proxy via {{host}}"
     }
   }
 }

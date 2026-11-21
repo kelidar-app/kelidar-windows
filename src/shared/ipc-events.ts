@@ -13,6 +13,7 @@ export const IPC_EVENTS = [
   'update:status',
   'transfer:update',
   'edit:update',
+  'tunnel:state',
 ] as const
 
 export type IpcEvent = (typeof IPC_EVENTS)[number]

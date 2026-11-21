@@ -190,3 +190,20 @@ export const knownHostRecordSchema = baseRecordSchema.extend({
   fingerprint: z.string().min(1).max(200),
 })
 export type KnownHostRecord = z.infer<typeof knownHostRecordSchema>
+
+/**
+ * A saved tunnel (port forwarding) over a host's connection. The fields are
+ * described in tunnels.ts; the record is kept here with the other records.
+ */
+export const tunnelRecordSchema = baseRecordSchema.extend({
+  name: z.string().min(1).max(200),
+  hostId: idSchema,
+  type: z.enum(['local', 'remote', 'dynamic']),
+  bindHost: z.string().min(1).max(255),
+  bindPort: portSchema,
+  targetHost: z.string().min(1).max(255).optional(),
+  targetPort: portSchema.optional(),
+  autoStart: z.boolean().optional(),
+  preset: z.enum(['mysql', 'postgres', 'redis', 'web', 'share']).optional(),
+})
+export type TunnelRecord = z.infer<typeof tunnelRecordSchema>

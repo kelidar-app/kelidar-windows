@@ -2,9 +2,17 @@ import type { ImportSummary } from '@shared/security'
 import { MAX_GROUP_DEPTH, type AuthRef, type BaseRecord } from '@shared/records'
 import type { VaultData } from './vault'
 
-const COLLECTIONS = ['hosts', 'groups', 'identities', 'secrets', 'keys', 'knownHosts'] as const
+const COLLECTIONS = [
+  'hosts',
+  'groups',
+  'identities',
+  'secrets',
+  'keys',
+  'knownHosts',
+  'tunnels',
+] as const
 /** What the summary counts: the records the user sees by name. */
-const COUNTED: ReadonlySet<string> = new Set(['hosts', 'groups', 'identities', 'keys'])
+const COUNTED: ReadonlySet<string> = new Set(['hosts', 'groups', 'identities', 'keys', 'tunnels'])
 
 function mergeRecords<T extends BaseRecord>(
   current: T[],
@@ -62,6 +70,9 @@ export function mergeVaultData(
         break
       case 'knownHosts':
         data.knownHosts = mergeRecords(data.knownHosts, incoming.knownHosts, count)
+        break
+      case 'tunnels':
+        data.tunnels = mergeRecords(data.tunnels, incoming.tunnels, count)
         break
     }
   }
@@ -131,6 +142,9 @@ export function isConsistent(data: VaultData): boolean {
     if (!has(new Set(groups.keys()), host.groupId)) return false
     if (!has(identities, host.identityId) || !has(hosts, host.jumpHostId)) return false
     if (!authOk(host.auth) || !has(secrets, host.proxy?.secretId)) return false
+  }
+  for (const tunnel of live(data.tunnels)) {
+    if (!hosts.has(tunnel.hostId)) return false
   }
   return true
 }

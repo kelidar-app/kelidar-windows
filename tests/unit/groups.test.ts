@@ -299,9 +299,9 @@ describe('vault data migration', () => {
     const v1 = { version: 1, hosts: [], secrets: [], keys: [], knownHosts: [] }
     expect(migrateVaultData(v1)).toEqual({
       status: 'ok',
-      data: { ...v1, version: 5, groups: [], identities: [] },
+      data: { ...v1, version: 6, groups: [], identities: [], tunnels: [] },
     })
-    expect(migrateVaultData({ version: 6 })).toEqual({ status: 'future' })
+    expect(migrateVaultData({ version: 7 })).toEqual({ status: 'future' })
     expect(migrateVaultData({ version: 'x' })).toEqual({ status: 'invalid' })
     expect(migrateVaultData([])).toEqual({ status: 'invalid' })
   })
@@ -357,9 +357,10 @@ describe('vault data migration', () => {
 
       const vault = await Vault.open({ directory: dir, wrapper })
       expect(vault.read()).toMatchObject({
-        version: 5,
+        version: 6,
         groups: [],
         identities: [],
+        tunnels: [],
         hosts: [{ name: 'old' }],
       })
       await vault.update((data) => {

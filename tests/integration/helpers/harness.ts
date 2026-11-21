@@ -28,6 +28,9 @@ import { OS_RELEASE_COMMAND } from '../../../src/shared/host-extras'
 import { registerSessionHandlers } from '../../../src/main/ipc/session-handlers'
 import { registerEditHandlers, registerSftpHandlers } from '../../../src/main/ipc/sftp-handlers'
 import { RemoteEdits } from '../../../src/main/sftp/remote-edit'
+import { registerTunnelHandlers } from '../../../src/main/ipc/tunnel-handlers'
+import { TunnelManager } from '../../../src/main/tunnels/tunnel-manager'
+import { TunnelService } from '../../../src/main/tunnels/tunnel-service'
 import { SftpService, type DownloadTarget } from '../../../src/main/sftp/sftp-service'
 import { Staging } from '../../../src/main/sftp/staging'
 import type { TransferView } from '../../../src/shared/sftp'
@@ -271,6 +274,21 @@ export async function createHarness(
     },
   })
   registerEditHandlers(router, { edits, ownerOf: (event) => event.sink })
+  const tunnelStore = new TunnelService(vaults)
+  const tunnels = new TunnelManager({
+    tunnels: tunnelStore,
+    lease: (owner, hostId) => sessions.lease(owner, hostId),
+    emit: (view) => {
+      sink.send('tunnel:state', view)
+    },
+    retryDelaysMs: [50, 100],
+    clientWaitMs: 5000,
+  })
+  registerTunnelHandlers(router, {
+    tunnels: tunnelStore,
+    manager: tunnels,
+    ownerOf: (event) => event.sink,
+  })
 
   /** The system clipboard, in memory. */
   const clipboard = {
@@ -370,10 +388,12 @@ export async function createHarness(
     revealed,
     editor,
     edits,
+    tunnels,
     sftp,
     invoke,
     call,
     close: async () => {
+      tunnels.stopAll()
       await edits.stopAll()
       sftp.stopAll()
       sessions.closeAll()

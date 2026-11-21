@@ -67,7 +67,7 @@ test('Phase 0 smoke: secure shell, typed IPC, and Persian mirrors the layout', a
 
     // Shell: sidebar with only Hosts and Settings enabled, empty state with Quick Connect.
     const nav = page.getByRole('navigation')
-    for (const key of ['files', 'tunnels', 'snippets']) {
+    for (const key of ['files', 'snippets']) {
       await expect(page.locator(`[data-nav="${key}"]`)).toHaveAttribute('aria-disabled', 'true')
     }
     await expect(page.getByRole('heading', { name: 'No hosts yet' })).toBeVisible()

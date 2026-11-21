@@ -127,6 +127,8 @@ export const COMMAND_IDS = [
   'checkUpdates',
   'installUpdate',
   'toggleFiles',
+  'tunnels',
+  'newTunnel',
   'showTransfers',
   'filesEdit',
   'filesUpload',
@@ -205,6 +207,8 @@ export const COMMAND_KEYS: Record<CommandId, readonly KeyCombo[]> = {
   installUpdate: [{ code: 'KeyQ', shift: true }],
   // Ctrl+1 Hosts, Ctrl+2 Keychain, Ctrl+3 the files of this tab.
   toggleFiles: [{ code: 'Digit3' }],
+  tunnels: [{ code: 'Digit4' }],
+  newTunnel: [{ code: 'Digit4', shift: true }],
   showTransfers: [{ code: 'Digit3', shift: true }],
   // File actions use keys in the file list (FILE_KEYS), shown as hints.
   filesEdit: [],

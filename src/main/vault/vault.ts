@@ -10,6 +10,7 @@ import {
   knownHostRecordSchema,
   secretRecordSchema,
   sshKeyRecordSchema,
+  tunnelRecordSchema,
 } from '@shared/records'
 import { writeFileAtomic } from '../fs/atomic-write'
 import { generateVaultKey, open as openBox, seal, VAULT_KEY_BYTES } from './crypto'
@@ -41,6 +42,7 @@ export const vaultDataSchema = z.object({
   secrets: z.array(secretRecordSchema),
   keys: z.array(sshKeyRecordSchema),
   knownHosts: z.array(knownHostRecordSchema),
+  tunnels: z.array(tunnelRecordSchema),
 })
 export type VaultData = z.infer<typeof vaultDataSchema>
 
@@ -53,6 +55,7 @@ export function emptyVaultData(): VaultData {
     secrets: [],
     keys: [],
     knownHosts: [],
+    tunnels: [],
   }
 }
 

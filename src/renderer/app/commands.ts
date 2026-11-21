@@ -26,6 +26,7 @@ import { updateReady, useUpdatesStore } from '@renderer/stores/updates'
 import { useFilesStore } from '@renderer/stores/files'
 import { useKeychainDialogStore } from '@renderer/stores/keychain'
 import { useTransfersStore } from '@renderer/stores/transfers'
+import { useTunnelsStore } from '@renderer/stores/tunnels'
 import {
   copySavedPassword,
   useSecurityDialogStore,
@@ -188,6 +189,14 @@ export const COMMANDS: readonly AppCommand[] = [
   }),
   command('keychain', 'general', () => {
     useUiStore.getState().showSection('keychain')
+  }),
+  command('tunnels', 'general', () => {
+    useUiStore.getState().showSection('tunnels')
+  }),
+  command('newTunnel', 'general', () => {
+    useUiStore.getState().showSection('tunnels')
+    void useHostsStore.getState().load()
+    useTunnelsStore.getState().openForm({ mode: 'new' })
   }),
   command('settings', 'general', () => {
     useUiStore.getState().showSection('settings')

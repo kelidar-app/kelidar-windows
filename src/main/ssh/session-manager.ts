@@ -87,7 +87,7 @@ export const MAX_SESSIONS_PER_WINDOW = 64
 const OS_RELEASE_MAX_BYTES = 16 * 1024
 
 /** Failures worth another try: the network or the server is away, not a refusal. */
-const RETRYABLE: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
+export const RETRYABLE: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
   'SSH_HOST_NOT_FOUND',
   'SSH_CONNECTION_REFUSED',
   'SSH_NETWORK_UNREACHABLE',
@@ -236,12 +236,17 @@ class Link {
   forgetWhenReady = false
   /** The sudo hotkey can still type the sign-in password (read again from the vault). */
   sudoFillable = false
+  /** Holders without a terminal (tunnels); the link lives while any session or lease does. */
+  leases = 0
+  /** Why the link closed, when it failed. */
+  failure: ErrorCode | undefined
   private readonly watchers = new Set<(state: ConnectionState) => void>()
   /** What SFTP and tunnels see of this connection. */
   readonly handle: SshConnection = {
     id: this.id,
     state: () => this.state,
     client: () => (this.state === 'ready' ? this.client : undefined),
+    error: () => this.failure,
     watch: (listener) => {
       this.watchers.add(listener)
       return () => {
@@ -277,6 +282,11 @@ class Link {
 
   liveSessions(): Session[] {
     return [...this.sessions].filter((session) => !FINAL_STATES.has(session.state))
+  }
+
+  /** Nobody needs the connection any more. */
+  unused(): boolean {
+    return this.sessions.size === 0 && this.leases === 0
   }
 
   /** Tells SFTP and tunnels about a state change. A failing watcher never breaks the link. */
@@ -336,6 +346,8 @@ class Session {
  */
 export class SessionManager {
   private readonly sessions = new Map<string, Session>()
+  /** Links held by leases (tunnels), with or without sessions. */
+  private readonly leased = new Set<Link>()
   private readonly timing: SessionTiming
 
   constructor(private readonly options: SessionManagerOptions) {
@@ -377,6 +389,35 @@ export class SessionManager {
       }
     })
     return this.describe(session)
+  }
+
+  /**
+   * A connection to a saved host without a terminal, for tunnels: the same
+   * proxy, jump hosts, host key checks and sign-in questions (asked in the
+   * owner's window), and it reconnects by itself after a drop. It ends when
+   * released, when it fails, or when the owner's window goes away.
+   */
+  async lease(
+    owner: EventSink,
+    hostId: string,
+  ): Promise<{ connection: SshConnection; release: () => void }> {
+    const target = await this.options.resolveHost(hostId)
+    const link = new Link(owner, target, false)
+    link.leases = 1
+    this.leased.add(link)
+    setImmediate(() => {
+      void this.startLink(link)
+    })
+    let released = false
+    return {
+      connection: link.handle,
+      release: () => {
+        if (released) return
+        released = true
+        link.leases -= 1
+        if (link.unused()) this.endLink(link)
+      },
+    }
   }
 
   private checkLimit(owner: EventSink): void {
@@ -500,6 +541,7 @@ export class SessionManager {
    */
   forgetSecrets(): void {
     const links = new Set([...this.sessions.values()].map((session) => session.link))
+    for (const link of this.leased) links.add(link)
     for (const link of links) {
       if (link.state === 'closed' || link.strict) continue
       if (link.state === 'connecting') link.forgetWhenReady = true
@@ -561,10 +603,14 @@ export class SessionManager {
     for (const session of [...this.sessions.values()]) {
       if (session.owner.id === owner.id) this.close(owner, session.id)
     }
+    for (const link of [...this.leased]) {
+      if (link.owner.id === owner.id) this.endLink(link)
+    }
   }
 
   closeAll(): void {
     for (const session of [...this.sessions.values()]) this.close(session.owner, session.id)
+    for (const link of [...this.leased]) this.endLink(link)
   }
 
   /** The sign-in that worked, for "Save host" after Quick Connect. Main only. */
@@ -645,7 +691,7 @@ export class SessionManager {
     this.sessions.delete(session.id)
     const link = session.link
     link.sessions.delete(session)
-    if (link.sessions.size === 0) this.endLink(link)
+    if (link.unused()) this.endLink(link)
   }
 
   // --- Connecting ----------------------------------------------------------
@@ -903,7 +949,7 @@ export class SessionManager {
   }
 
   private onLinkReady(link: Link, client: Client): void {
-    if (link.state === 'closed' || link.sessions.size === 0) {
+    if (link.state === 'closed' || link.unused()) {
       this.endClients(link)
       return
     }
@@ -965,6 +1011,7 @@ export class SessionManager {
         ? error
         : new LinkFailure(error instanceof AppError ? error.code : 'SSH_FAILED', undefined)
     if (link.state === 'closed') return
+    link.failure = failure.cancelled || link.cancelled ? 'OPERATION_CANCELLED' : failure.code
     if (failure.cancelled || link.cancelled) {
       for (const session of link.liveSessions()) this.finishSession(session, 'closed')
       this.endLink(link)
@@ -991,7 +1038,7 @@ export class SessionManager {
     if (link.client !== client || link.state !== 'ready') return
     link.client = undefined
     const live = link.liveSessions()
-    if (live.length === 0) {
+    if (live.length === 0 && link.leases === 0) {
       this.endLink(link)
       return
     }
@@ -1044,6 +1091,7 @@ export class SessionManager {
   private endLink(link: Link): void {
     if (link.state === 'closed') return
     link.state = 'closed'
+    this.leased.delete(link)
     clearTimeout(link.retryTimer)
     this.options.prompts.cancelSession(link.id)
     link.client = undefined

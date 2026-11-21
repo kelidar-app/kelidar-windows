@@ -46,6 +46,11 @@ export interface TestServerOptions {
   sftpRoot?: string
   /** Hold back every SFTP answer this long. */
   sftpLatencyMs?: number
+  /**
+   * Like sshd's GatewayPorts: false (the default here, as in sshd) refuses
+   * remote forwards on any address but loopback.
+   */
+  gatewayPorts?: boolean
 }
 
 export interface TestServer {
@@ -73,6 +78,8 @@ export interface TestServer {
   sudoAnswers: { password: string; right: boolean }[]
   /** SFTP requests and permission bits, when sftpRoot is set. */
   sftp: SftpState
+  /** Ports the server listens on for remote forwards, as asked. */
+  remoteForwards: { bindAddr: string; port: number }[]
   close: () => Promise<void>
 }
 
@@ -114,6 +121,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     forwards: [],
     tmuxAttaches: [],
     sudoAnswers: [],
+    remoteForwards: [],
     sftp: {
       modes: new Map(),
       home: `/home/${username}`,
@@ -233,6 +241,59 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     connection.on('authentication', (ctx) => {
       onAuth(ctx, perConnection)
     })
+    const listeners = new Map<string, net.Server>()
+    connection.on('close', () => {
+      for (const server of listeners.values()) server.close()
+      listeners.clear()
+    })
+    // Remote forwarding: listen here and send each connection back to the client.
+    connection.on('request', (accept, reject, name, info) => {
+      if (name === 'cancel-tcpip-forward') {
+        const key = `${info.bindAddr}:${String(info.bindPort)}`
+        listeners.get(key)?.close()
+        listeners.delete(key)
+        accept?.()
+        return
+      }
+      const loopback = info.bindAddr === 'localhost' || info.bindAddr.startsWith('127.')
+      if (options.noForwarding === true || (options.gatewayPorts !== true && !loopback)) {
+        reject?.()
+        return
+      }
+      const listener = net.createServer((socket) => {
+        socket.on('error', () => undefined)
+        const address = listener.address()
+        const port = address !== null && typeof address !== 'string' ? address.port : 0
+        connection.forwardOut(
+          info.bindAddr,
+          port,
+          socket.remoteAddress ?? '127.0.0.1',
+          socket.remotePort ?? 0,
+          (error, channel) => {
+            if (error instanceof Error) {
+              socket.destroy()
+              return
+            }
+            channel.on('error', () => undefined)
+            socket.pipe(channel).pipe(socket)
+            channel.on('close', () => socket.destroy())
+            socket.on('close', () => {
+              channel.close()
+            })
+          },
+        )
+      })
+      listener.once('error', () => {
+        reject?.()
+      })
+      listener.listen(info.bindPort, '127.0.0.1', () => {
+        const address = listener.address()
+        const port = address !== null && typeof address !== 'string' ? address.port : 0
+        listeners.set(`${info.bindAddr}:${String(port)}`, listener)
+        state.remoteForwards.push({ bindAddr: info.bindAddr, port })
+        accept?.(port)
+      })
+    })
     connection.on('ready', () => {
       // Jump host use: forward TCP to the next server.
       connection.on('tcpip', (accept, reject, info) => {
@@ -242,8 +303,13 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
           return
         }
         const socket = net.connect(info.destPort, info.destIP)
-        socket.on('error', () => undefined)
+        let connected = false
+        socket.on('error', () => {
+          // Nothing listens there: tell the client, like sshd ("connect failed").
+          if (!connected) reject()
+        })
         socket.on('connect', () => {
+          connected = true
           const channel = accept()
           channel.pipe(socket).pipe(channel)
           channel.on('close', () => {

@@ -33,6 +33,9 @@ import { registerUpdateHandlers } from './ipc/update-handlers'
 import { UpdateService } from './updates/update-service'
 import { registerSessionHandlers } from './ipc/session-handlers'
 import { registerEditHandlers, registerSftpHandlers } from './ipc/sftp-handlers'
+import { registerTunnelHandlers } from './ipc/tunnel-handlers'
+import { TunnelManager } from './tunnels/tunnel-manager'
+import { TunnelService } from './tunnels/tunnel-service'
 import { createSinkRegistry } from './ipc/web-contents-sink'
 import { createIpcRouter } from './ipc/router'
 import { createOriginMatcher, createSenderCheck } from './ipc/sender'
@@ -245,7 +248,19 @@ async function start(): Promise<void> {
   // Copies left by a crash: the editors that had them are gone too.
   void edits.stopAll()
 
+  const tunnelStore = new TunnelService(vaults)
+  const tunnels = new TunnelManager({
+    tunnels: tunnelStore,
+    lease: (owner, hostId) => sessions.lease(owner, hostId),
+    emit: (view) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send('tunnel:state', view)
+      }
+    },
+  })
+
   const sinkOf = createSinkRegistry((sink) => {
+    tunnels.ownerGone(sink)
     void edits.dropAllFor(sink)
     sftp.dropAllFor(sink)
     sessions.closeAllFor(sink)
@@ -259,6 +274,7 @@ async function start(): Promise<void> {
   app.on('before-quit', () => {
     autoLock.stop()
     void secretClipboard.clear()
+    tunnels.stopAll()
     sftp.stopAll()
     sessions.closeAll()
   })
@@ -466,6 +482,31 @@ async function start(): Promise<void> {
   })
 
   registerEditHandlers(router, { edits, ownerOf: (event) => sinkOf(event.sender) })
+  registerTunnelHandlers(router, {
+    tunnels: tunnelStore,
+    manager: tunnels,
+    ownerOf: (event) => sinkOf(event.sender),
+  })
+
+  // "Start with Kelidar" tunnels, once the window can answer questions (a new
+  // server key) and the vault is open (after the master password, if any).
+  const owner = sinkOf(created.win.webContents)
+  let autoStarted = false
+  const autoStart = (): void => {
+    if (autoStarted) return
+    autoStarted = true
+    void tunnels.autoStart(owner)
+  }
+  created.win.webContents.once('did-finish-load', () => {
+    setTimeout(() => {
+      void vaults.status().then((status) => {
+        if (status.state === 'unlocked') autoStart()
+      })
+      vaults.onChange((status) => {
+        if (status.state === 'unlocked') autoStart()
+      })
+    }, 1500)
+  })
 
   registerIpcHandlers(router, {
     settings,

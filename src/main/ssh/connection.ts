@@ -1,4 +1,5 @@
 import type { Client } from 'ssh2'
+import type { ErrorCode } from '@shared/errors'
 import { AppError } from '../ipc/app-error'
 
 export type ConnectionState = 'connecting' | 'ready' | 'reconnecting' | 'closed'
@@ -12,6 +13,8 @@ export interface SshConnection {
   state(): ConnectionState
   /** The signed-in client while ready; undefined while connecting or reconnecting. */
   client(): Client | undefined
+  /** Why the connection closed, when it failed (sign-in refused, host key changed…). */
+  error(): ErrorCode | undefined
   /** Called on every state change (a new client after a reconnect is a new 'ready'). */
   watch(listener: (state: ConnectionState) => void): () => void
 }

@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -15,12 +16,41 @@ async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS !== undefined) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
 }
 
+async function freePort(): Promise<number> {
+  const server = net.createServer()
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  const address = server.address()
+  await new Promise<void>((resolve) => {
+    server.close(() => {
+      resolve()
+    })
+  })
+  return address !== null && typeof address !== 'string' ? address.port : 0
+}
+
+/** Connects to a local port, sends text, resolves with the first answer. */
+function roundTrip(port: number, text: string): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const socket = net.connect(port, '127.0.0.1', () => {
+      socket.write(text)
+    })
+    socket.on('error', reject)
+    socket.once('data', (chunk) => {
+      socket.destroy()
+      resolve(chunk.toString('utf8'))
+    })
+  })
+}
+
 /**
  * Phase 3 smoke test. Step 3.2 (Files panel): Ctrl+3 opens the files of the
  * tab's server beside the terminal; the list sorts, and the keys of the file
  * list create, rename, chmod, bookmark and delete. Step 3.4 (Follow the
  * terminal): an OSC 7 report moves the panel, and the setup adds its lines
- * to ~/.bashrc. Later steps add to this file.
+ * to ~/.bashrc. Step 3.5 (Tunnels): a local tunnel made in the Tunnels
+ * section, switched on and used, then off. Later steps add to this file.
  */
 test('Phase 3 smoke: the files panel beside the terminal', async () => {
   const userData = await mkdtemp(path.join(os.tmpdir(), 'kelidar-e2e-p3-'))
@@ -163,6 +193,38 @@ test('Phase 3 smoke: the files panel beside the terminal', async () => {
     expect(await readFile(path.join(home, '.bashrc'), 'utf8')).toContain('# >>> kelidar')
     await setup.getByRole('button', { name: 'Close' }).click()
     await expect(setup).toBeHidden()
+
+    // Step 3.5: a tunnel made in the Tunnels section, switched on and used.
+    const echo = net.createServer((socket) => {
+      socket.on('error', () => undefined)
+      socket.on('data', (chunk) => socket.write(`db:${chunk.toString('utf8')}`))
+    })
+    await new Promise<void>((resolve) => {
+      echo.listen(0, '127.0.0.1', resolve)
+    })
+    const echoAddress = echo.address()
+    const echoPort = echoAddress !== null && typeof echoAddress !== 'string' ? echoAddress.port : 0
+    const localPort = await freePort()
+    await page.keyboard.press('Control+4')
+    await expect(page.getByRole('heading', { name: 'Tunnels' })).toBeVisible()
+    await page.keyboard.press('Control+Shift+4')
+    const tunnelForm = page.getByRole('dialog', { name: 'New tunnel' })
+    await tunnelForm.getByLabel('Port on this computer').fill(String(localPort))
+    await tunnelForm.getByLabel('Address, as the server sees it').fill('127.0.0.1')
+    await tunnelForm.getByLabel('Port of the service').fill(String(echoPort))
+    await tunnelForm.getByLabel('Name').fill('Database')
+    await tunnelForm.getByRole('button', { name: 'Save' }).click()
+    await expect(tunnelForm).toBeHidden()
+    const row = page.locator('[data-tunnel]', { hasText: 'Database' })
+    await expect(row).toContainText(`127.0.0.1:${String(localPort)}`)
+    await row.getByRole('switch', { name: 'Database on or off' }).click()
+    await expect(row).toHaveAttribute('data-tunnel-status', 'on')
+    await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
+    expect(await roundTrip(localPort, 'select 1')).toBe('db:select 1')
+    await shot(page, 'tunnels')
+    await row.getByRole('switch', { name: 'Database on or off' }).click()
+    await expect(row).toHaveAttribute('data-tunnel-status', 'off')
+    echo.close()
 
     expect(consoleErrors).toEqual([])
   } finally {

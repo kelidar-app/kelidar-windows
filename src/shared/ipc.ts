@@ -48,6 +48,12 @@ import {
   type VaultStatus,
 } from './security'
 import { uiSettingsPatchSchema, uiSettingsSchema } from './settings'
+import {
+  tunnelIdSchema,
+  tunnelSaveRequestSchema,
+  tunnelViewSchema,
+  type TunnelView,
+} from './tunnels'
 import { bookmarksSchema } from './remote-path'
 import { shellIntegrationRequestSchema, shellIntegrationResponseSchema } from './shell-integration'
 import {
@@ -379,6 +385,29 @@ export const ipcContract = {
     request: uiSettingsPatchSchema,
     response: uiSettingsSchema,
   },
+  /** Saved tunnels with their live state. */
+  'tunnels:list': {
+    request: noPayload,
+    response: z.array(tunnelViewSchema),
+  },
+  /** A running tunnel starts again with the new settings. */
+  'tunnels:save': {
+    request: tunnelSaveRequestSchema,
+    response: tunnelViewSchema,
+  },
+  'tunnels:delete': {
+    request: tunnelIdSchema,
+    response: z.undefined(),
+  },
+  /** Resolves once started or failed; status error and a code say why it could not. */
+  'tunnels:start': {
+    request: tunnelIdSchema,
+    response: tunnelViewSchema,
+  },
+  'tunnels:stop': {
+    request: tunnelIdSchema,
+    response: tunnelViewSchema,
+  },
   /** Queues files chosen earlier (tokens) for upload; progress arrives as transfer:update. */
   'transfer:upload': {
     request: transferUploadRequestSchema,
@@ -488,6 +517,8 @@ export interface IpcEventPayloads {
   'transfer:update': TransferView
   /** A file open in a local editor was saved, uploaded, or stopped. */
   'edit:update': EditView
+  /** A tunnel started, stopped, failed, or its connections changed. */
+  'tunnel:state': TunnelView
 }
 export type IpcEventPayload<E extends IpcEvent> = IpcEventPayloads[E]
 
