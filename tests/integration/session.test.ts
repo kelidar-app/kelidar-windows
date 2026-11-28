@@ -238,6 +238,22 @@ describe('sessions against an in-process ssh2 server', () => {
     })
   })
 
+  it('sends the echo of a keystroke at once instead of waiting for a batch', async () => {
+    // A long batching window: the echo must not wait for it.
+    const h = await setup({ timing: { flushIntervalMs: 1500 } })
+    const srv = await server()
+    const host = await saveHost(h, srv.port, { type: 'password', password: PASSWORD })
+    const id = await open(h, host.id)
+    await trustHostKey(h)
+    await waitForState(h, id, 'ready')
+    await waitFor(() => h.sink.output(id).includes('welcome'), { label: 'welcome', timeout: 3000 })
+    // Past the window the welcome opened, the line is quiet again.
+    await new Promise((resolve) => setTimeout(resolve, 1600))
+
+    await h.call('session:input', { sessionId: id, data: 'q' })
+    await waitFor(() => h.sink.output(id).endsWith('q'), { label: 'echo', timeout: 500 })
+  })
+
   it('batches large output and pauses reading until the renderer catches up', async () => {
     const total = 3 * 1024 * 1024
     const h = await setup({ timing: { highWaterBytes: 256 * 1024, lowWaterBytes: 64 * 1024 } })

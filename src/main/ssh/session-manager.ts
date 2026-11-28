@@ -829,6 +829,9 @@ export class SessionManager {
       }
       client.on('ready', () => {
         settled = true
+        // Each keystroke is a tiny packet: without this, Nagle's algorithm holds it
+        // back until the previous one is acknowledged, and typing lags (OpenSSH does the same).
+        client.setNoDelay(true)
         hop.used = hop.trying ?? undefined
         hop.trying = null
         // Reconnects sign in the same way without asking again.
@@ -1311,22 +1314,37 @@ export class SessionManager {
 
   // --- Output --------------------------------------------------------------
 
+  /**
+   * Output after a quiet moment (the echo of a keystroke) goes out at once;
+   * what follows within `flushIntervalMs` is batched, so a flood of output
+   * still reaches the renderer in a few large messages.
+   */
   private enqueue(session: Session, chunk: Buffer): void {
-    session.tail = (session.tail + chunk.toString('utf8')).slice(-SUDO_TAIL_BYTES)
+    // Only the end matters for the sudo prompt: decode no more than that.
+    const end = chunk.length > SUDO_TAIL_BYTES ? chunk.subarray(-SUDO_TAIL_BYTES) : chunk
+    session.tail = (session.tail + end.toString('utf8')).slice(-SUDO_TAIL_BYTES)
     session.pending.push(chunk)
     session.pendingBytes += chunk.length
     if (session.pendingBytes >= this.timing.maxBatchBytes) {
-      this.flush(session)
+      this.send(session)
       return
     }
-    session.timer ??= setTimeout(() => {
-      this.flush(session)
+    if (session.timer !== undefined) return
+    this.send(session)
+    session.timer = setTimeout(() => {
+      session.timer = undefined
+      this.send(session)
     }, this.timing.flushIntervalMs)
   }
 
+  /** Sends what is pending now and ends the batching window. */
   private flush(session: Session): void {
     clearTimeout(session.timer)
     session.timer = undefined
+    this.send(session)
+  }
+
+  private send(session: Session): void {
     if (session.pendingBytes === 0) return
     // A fresh copy: a pooled Buffer's ArrayBuffer can hold unrelated bytes.
     const data = new Uint8Array(Buffer.concat(session.pending, session.pendingBytes))
