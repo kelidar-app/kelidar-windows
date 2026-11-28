@@ -22,7 +22,8 @@ async function readAllFiles(dir: string): Promise<string> {
 
 /** Double-clicks the first word on the terminal's top line (copy on select puts it on the clipboard). */
 async function selectFirstWord(page: Page): Promise<void> {
-  const screen = page.locator('section:not([hidden]) [data-terminal] .xterm-screen')
+  // Other tabs stay mounted (hidden by CSS): only the visible terminal counts.
+  const screen = page.locator('[data-terminal] .xterm-screen').filter({ visible: true })
   const box = await screen.boundingBox()
   if (box === null) throw new Error('terminal not visible')
   await page.mouse.dblclick(box.x + 12, box.y + 8)
@@ -98,8 +99,9 @@ test('Phase 1 smoke: vault self-test, save a host, connect, three sessions, no s
     // The connections drop: every tab shows it, then reconnects by itself (Phase 2).
     const shellsBefore = server.openShells()
     for (const connection of server.connections) connection.end()
+    // Both tabs show the banner at once; check the one on screen.
     await expect(
-      page.locator('section:not([hidden]) [data-session-banner="reconnecting"]'),
+      page.locator('[data-session-banner="reconnecting"]').filter({ visible: true }),
     ).toContainText('lost')
     await expect(page.locator('[data-tab-state="ready"]')).toHaveCount(2, { timeout: 15_000 })
     await expect.poll(() => server?.openShells()).toBe(shellsBefore)
