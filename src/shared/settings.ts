@@ -3,7 +3,7 @@ import { agentSourceSchema } from './keychain'
 import { AUTO_LOCK_MINUTES, CLIPBOARD_CLEAR_SECONDS } from './security'
 
 /** Bump this and add a migration in src/main/settings/migrations.ts when the shape changes. */
-export const SETTINGS_VERSION = 11
+export const SETTINGS_VERSION = 12
 
 export const LANGUAGES = ['en', 'fa'] as const
 export const languageSchema = z.enum(LANGUAGES)
@@ -70,6 +70,8 @@ export const settingsFileSchema = z.object({
   terminalLineHeight: terminalLineHeightSchema,
   /** Ask before pasting text with line breaks (production hosts always ask). */
   pasteGuard: z.boolean(),
+  /** In a terminal, Ctrl+C copies the selection (when there is one) and Ctrl+V pastes. */
+  ctrlCopyPaste: z.boolean(),
   autoLockMinutes: autoLockMinutesSchema,
   /** Lock when Windows locks or the computer goes to sleep. */
   lockOnWindowsLock: z.boolean(),
@@ -106,6 +108,7 @@ export const uiSettingsSchema = z.object({
   terminalFontSize: terminalFontSizeSchema,
   terminalLineHeight: terminalLineHeightSchema,
   pasteGuard: z.boolean(),
+  ctrlCopyPaste: z.boolean(),
   autoLockMinutes: autoLockMinutesSchema,
   lockOnWindowsLock: z.boolean(),
   clipboardClearSeconds: clipboardClearSecondsSchema,
@@ -132,6 +135,7 @@ export const uiSettingsPatchSchema = z
     terminalFontSize: terminalFontSizeSchema.optional(),
     terminalLineHeight: terminalLineHeightSchema.optional(),
     pasteGuard: z.boolean().optional(),
+    ctrlCopyPaste: z.boolean().optional(),
     autoLockMinutes: autoLockMinutesSchema.optional(),
     lockOnWindowsLock: z.boolean().optional(),
     clipboardClearSeconds: clipboardClearSecondsSchema.optional(),
@@ -158,6 +162,7 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   terminalFontSize: 14,
   terminalLineHeight: 1.1,
   pasteGuard: true,
+  ctrlCopyPaste: true,
   autoLockMinutes: 15,
   lockOnWindowsLock: true,
   clipboardClearSeconds: 30,

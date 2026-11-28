@@ -23,7 +23,7 @@ const FONT_SUGGESTIONS = [
   "'Courier New', monospace",
 ]
 
-/** Font, size, line height and the paste guard. Each field saves when it loses focus. */
+/** Font, size, line height, the paste guard and Ctrl+C/Ctrl+V. Each field saves when it loses focus. */
 export function TerminalSettings() {
   const { t } = useTranslation()
   const settings = useSettingsStore((state) => state.settings)
@@ -169,6 +169,20 @@ export function TerminalSettings() {
         <span className="flex flex-col gap-0.5">
           <span>{t('settings.pasteGuard')}</span>
           <span className="text-xs text-muted-foreground">{t('settings.pasteGuardHint')}</span>
+        </span>
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={settings.ctrlCopyPaste}
+          className="mt-0.5 size-4 accent-primary"
+          onChange={(event) => void update({ ctrlCopyPaste: event.target.checked })}
+        />
+        <span className="flex flex-col gap-0.5">
+          <span>{t('settings.ctrlCopyPaste')}</span>
+          <span className="text-xs text-muted-foreground">
+            {t('settings.ctrlCopyPasteHint', { paste: SHORTCUTS.paste.label })}
+          </span>
         </span>
       </label>
     </div>

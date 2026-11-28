@@ -91,6 +91,8 @@
     "zoomHint": "Zoom every terminal with {{zoomIn}} and {{zoomOut}}, or Ctrl and the mouse wheel. {{reset}} goes back to this size.",
     "pasteGuard": "Ask before pasting several lines",
     "pasteGuardHint": "Shows what you paste before it runs. Production servers always ask.",
+    "ctrlCopyPaste": "Ctrl+C copies, Ctrl+V pastes",
+    "ctrlCopyPasteHint": "With text selected, Ctrl+C copies it instead of stopping the running command. Without a selection, Ctrl+C works as usual. {{paste}} always pastes.",
     "hosts": "Hosts",
     "detectOs": "Show each server's system after its first connection",
     "detectOsHint": "Once per host, on its own channel, read-only. The command:",

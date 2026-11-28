@@ -17,6 +17,7 @@ import { useFilesStore } from '@renderer/stores/files'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useTabsStore, type Pane } from '@renderer/stores/tabs'
 import { isMultiLine, useTerminalUiStore } from '@renderer/stores/terminal-ui'
+import { clipboardKey } from './clipboard-keys'
 import { registerTerminal } from './terminal-registry'
 import { TERMINAL_THEMES } from './themes'
 import { usePaneEnvironment } from './use-environment'
@@ -170,6 +171,25 @@ export function TerminalView({
       term.paste(text)
       term.focus()
     }
+
+    // Ctrl+C with a selection copies it (no interrupt), Ctrl+V pastes (Settings > Terminal).
+    term.attachCustomKeyEventHandler((event) => {
+      const action = clipboardKey(event, {
+        enabled: useSettingsStore.getState().settings.ctrlCopyPaste,
+        hasSelection: term.hasSelection(),
+      })
+      if (action === null) return true
+      // No native copy or paste: our paste goes through the paste guard.
+      event.preventDefault()
+      if (action === 'copy') {
+        void api.invoke('clipboard:writeText', { text: term.getSelection() })
+        // The next Ctrl+C interrupts again, as in Windows Terminal.
+        term.clearSelection()
+      } else {
+        void paste()
+      }
+      return false
+    })
 
     const subscriptions = [
       term.onData((data) => {

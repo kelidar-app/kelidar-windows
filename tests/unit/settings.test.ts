@@ -16,6 +16,7 @@ const TERMINAL = {
   terminalFontSize: DEFAULT_UI_SETTINGS.terminalFontSize,
   terminalLineHeight: DEFAULT_UI_SETTINGS.terminalLineHeight,
   pasteGuard: true,
+  ctrlCopyPaste: true,
   autoLockMinutes: 15 as const,
   lockOnWindowsLock: true,
   clipboardClearSeconds: 30 as const,
@@ -187,6 +188,25 @@ describe('SettingsStore', () => {
       clipboardClearSeconds: 30,
     })
     expect(await readJson()).toMatchObject({ version: SETTINGS_VERSION, autoLockMinutes: 15 })
+  })
+
+  it('turns on Ctrl+C and Ctrl+V for a version 11 file', async () => {
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 11,
+        language: 'en',
+        theme: 'system',
+        terminalTheme: 'kelidar',
+        hostsView: 'cards',
+        agent: 'auto',
+        ...TERMINAL,
+        ctrlCopyPaste: undefined,
+      }),
+    )
+    const store = await SettingsStore.open({ directory: dir, defaultLanguage: 'en' })
+    expect(store.getUi()).toMatchObject({ ctrlCopyPaste: true })
+    expect(await readJson()).toMatchObject({ version: SETTINGS_VERSION, ctrlCopyPaste: true })
   })
 
   it('saves updates atomically and keeps other fields', async () => {

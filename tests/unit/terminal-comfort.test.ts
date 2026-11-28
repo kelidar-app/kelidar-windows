@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { looksLikeSudoPrompt } from '../../src/main/ssh/sudo'
 import { COMMAND_KEYS, comboLabel, findByKey } from '../../src/renderer/app/key-combos'
+import { clipboardKey } from '../../src/renderer/features/terminal/clipboard-keys'
 import {
   dropPreview,
   dropSide,
@@ -187,5 +188,42 @@ describe('terminal font setting', () => {
     expect(terminalFontFamilySchema.safeParse('Vazirmatn, monospace').success).toBe(true)
     expect(terminalFontFamilySchema.safeParse('x; background: url(evil)').success).toBe(false)
     expect(terminalFontFamilySchema.safeParse('a</style>').success).toBe(false)
+  })
+})
+
+describe('Ctrl+C and Ctrl+V in the terminal', () => {
+  const key = (code: string, extra: Partial<KeyboardEvent> = {}) => ({
+    type: 'keydown',
+    code,
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+    metaKey: false,
+    ...extra,
+  })
+  const on = { enabled: true, hasSelection: true }
+
+  it('copies with a selection and interrupts without one', () => {
+    expect(clipboardKey(key('KeyC'), on)).toBe('copy')
+    expect(clipboardKey(key('KeyC'), { ...on, hasSelection: false })).toBeNull()
+  })
+
+  it('pastes with Ctrl+V, selection or not', () => {
+    expect(clipboardKey(key('KeyV'), on)).toBe('paste')
+    expect(clipboardKey(key('KeyV'), { ...on, hasSelection: false })).toBe('paste')
+  })
+
+  it('leaves every key to the shell when the setting is off', () => {
+    expect(clipboardKey(key('KeyC'), { ...on, enabled: false })).toBeNull()
+    expect(clipboardKey(key('KeyV'), { ...on, enabled: false })).toBeNull()
+  })
+
+  it('ignores other modifiers, other keys and key-up', () => {
+    expect(clipboardKey(key('KeyV', { shiftKey: true }), on)).toBeNull()
+    // AltGr is Ctrl+Alt on Windows.
+    expect(clipboardKey(key('KeyC', { altKey: true }), on)).toBeNull()
+    expect(clipboardKey(key('KeyC', { ctrlKey: false }), on)).toBeNull()
+    expect(clipboardKey(key('KeyX'), on)).toBeNull()
+    expect(clipboardKey(key('KeyC', { type: 'keyup' }), on)).toBeNull()
   })
 })
