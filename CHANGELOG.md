@@ -6,6 +6,30 @@ All notable changes to this project are documented here. The project uses
 from the [Conventional Commit](https://www.conventionalcommits.org/) messages
 merged since the last release, so this file is not edited by hand.
 
+## [0.3.0](https://github.com/kelidar-app/kelidar-windows/compare/v0.2.0...v0.3.0) (2026-11-28)
+
+
+### Features
+
+* **files:** edit a server file in your own editor ([edf2da3](https://github.com/kelidar-app/kelidar-windows/commit/edf2da32afdb00f3944a2567a695dcd39c91d85e))
+* **files:** files panel beside the terminal ([f6d29cc](https://github.com/kelidar-app/kelidar-windows/commit/f6d29cc4b8db65a85522014fbaa65ed637cdbad6))
+* **files:** SFTP on the tab's connection with a transfer queue ([7af8122](https://github.com/kelidar-app/kelidar-windows/commit/7af81225727a91df910801817410e2504cc54b1f))
+* **files:** the files panel follows the terminal's folder ([1e9bb71](https://github.com/kelidar-app/kelidar-windows/commit/1e9bb71f0e199d2a3a9cb9c3b92e929ec63855fb))
+* **terminal:** Ctrl+C copies selected text and Ctrl+V pastes ([1719eb4](https://github.com/kelidar-app/kelidar-windows/commit/1719eb4ca135f4e73244fab2183f39cedb9857ac))
+* **tray:** tray icon with recent hosts, tunnel switches, Lock and Quit ([ce5235b](https://github.com/kelidar-app/kelidar-windows/commit/ce5235b0c2f7bcbf3c43f0594fa64dd7d879cfb0))
+* **tunnels:** local, remote and SOCKS5 tunnels with on/off switches ([3ca2eb4](https://github.com/kelidar-app/kelidar-windows/commit/3ca2eb45e4efe1db4276e8cfab63a95e451596bf))
+* **tunnels:** presets, a path diagram and Open in browser ([b0d8b45](https://github.com/kelidar-app/kelidar-windows/commit/b0d8b45fed83029c5bd63a9cc605697346963b47))
+
+
+### Bug Fixes
+
+* **terminal:** typing no longer lags behind on the server ([d327e88](https://github.com/kelidar-app/kelidar-windows/commit/d327e8825ab4bc2b585ae7aae0d94515d4791756))
+
+
+### Miscellaneous
+
+* start phase 3 ([6ddf3be](https://github.com/kelidar-app/kelidar-windows/commit/6ddf3be1eaebf61adf82e953c3f7aa2bc1592522))
+
 ## [0.2.0](https://github.com/kelidar-app/kelidar-windows/compare/v0.1.0...v0.2.0) (2026-11-17)
 
 
