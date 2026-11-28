@@ -323,7 +323,9 @@ describe('transfers', () => {
   })
 
   it('reports progress while it runs', async () => {
-    const { h, pc, sessionId } = await connect({ latencyMs: 2 })
+    // Progress goes out every 200 ms: about 32 round trips of 25 ms keep the
+    // upload running long enough for several updates, however fast the machine.
+    const { h, pc, sessionId } = await connect({ latencyMs: 25 })
     const file = path.join(pc, 'big.bin')
     await writeFile(file, randomBytes(8 * 1024 * 1024))
     const [token] = await pick(h, [file])
