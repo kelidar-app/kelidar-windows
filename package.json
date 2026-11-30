@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
-    "ssh-config": "^5.3.0",
+    "ssh-config": "^5.3.1",
     "ssh2": "^1.17.0",
     "zod": "^4.6.7"
   },
